@@ -509,6 +509,9 @@ static uint16_t sBuiltBg = 0;
 
 static lv_obj_t *sRpmSeg[30] = {nullptr};
 static lv_obj_t *sRpmValue = nullptr;
+static lv_obj_t *sBleDot = nullptr;
+static lv_obj_t *sModelBadge = nullptr;
+static lv_obj_t *sModelLabel = nullptr;
 static lv_obj_t *sSpeedValue = nullptr;
 static lv_obj_t *sSatLabel = nullptr;
 static lv_obj_t *sSpeedAccent = nullptr;
@@ -630,6 +633,7 @@ inline void teardown() {
   memset(&sTopBar, 0, sizeof(sgThemeV3::TopBar));
   for (int i = 0; i < 30; ++i) sRpmSeg[i] = nullptr;
   sRpmValue = nullptr;
+  sBleDot = sModelBadge = sModelLabel = nullptr;
   sSpeedValue = sSatLabel = sSpeedAccent = nullptr;
   sAfrValue = sAfrStatus = sAfrPill = sAfrAccent = sAfrCard = sAfrBar = nullptr;
   sTempTitle = sTempValue = sTempCard = sTempAccent = nullptr;
@@ -683,8 +687,28 @@ inline void build(lv_obj_t *root) {
                   LV_OPA_COVER, 2);
   sgThemeV3::label(rpmCard, "RPM", 8, 2, 30, sgThemeV3::dim(),
                    &lv_font_montserrat_10);
-  sRpmValue = sgThemeV3::label(rpmCard, "--", 40, 0, 136, sgThemeV3::text(),
+  sRpmValue = sgThemeV3::label(rpmCard, "--", 40, 0, 156, sgThemeV3::text(),
                               &lv_font_montserrat_20, LV_TEXT_ALIGN_LEFT);
+
+  // Compact BLE status dot + model badge inside the RPM card header (no top bar).
+  sBleDot = sgThemeV3::rect(rpmCard, 294, 16, 6, 6, sgThemeV3::red(),
+                           LV_OPA_COVER, 10000);
+  sModelBadge = lv_obj_create(rpmCard);
+  lv_obj_set_pos(sModelBadge, 206, 9);
+  lv_obj_set_size(sModelBadge, 82, 20);
+  lv_obj_set_style_bg_color(sModelBadge, sgThemeV3::cardSub(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(sModelBadge, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(sModelBadge, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_color(sModelBadge, sgThemeV3::border(), LV_PART_MAIN);
+  lv_obj_set_style_border_opa(sModelBadge, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(sModelBadge, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(sModelBadge, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(sModelBadge, LV_OBJ_FLAG_SCROLLABLE);
+  sModelLabel = lv_label_create(sModelBadge);
+  lv_label_set_text(sModelLabel, sgModelName[0] ? sgModelName : "SUN DIAG");
+  lv_obj_set_style_text_font(sModelLabel, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_color(sModelLabel, sgThemeV3::text(), LV_PART_MAIN);
+  lv_obj_center(sModelLabel);
 
   // 30 segments: x=9+i*10, w=8, gap=2, bottom y=36, 8px -> 20px.
   for (int i = 0; i < 30; ++i) {
@@ -829,6 +853,8 @@ inline void update(uint32_t now) {
   // ---- RPM value + 30 tapered segments -----------------------------------
   snprintf(buf, sizeof(buf), "%u", (unsigned)rpm);
   sgThemeV3::setText(sRpmValue, buf);
+  lv_obj_set_style_bg_color(sBleDot, bleOn ? sgThemeV3::green() : sgThemeV3::red(),
+                           LV_PART_MAIN);
 
   const int litSegs = (int)constrain((uint32_t)rpm * 30UL / maxRpm, 0UL, 30UL);
   for (int i = 0; i < 30; ++i) {
@@ -960,48 +986,83 @@ inline void reloadCalibration() { v3LoadCal(); }
 #if SG_UI_V2_PAGE2
 namespace sgPage2V2 {
 
-static constexpr int P2_COLS = 6;
-static constexpr int P2_ROWS = 3;
-static constexpr int P2_CELLS = P2_COLS * P2_ROWS;   /* 18 */
-static constexpr int P2_CELL_W = 48;
-static constexpr int P2_CELL_H = 65;
-static constexpr int P2_GAP_X = 4;
-static constexpr int P2_GAP = 2;
-static constexpr int P2_X0 = 6;
-static constexpr int P2_Y0 = 26;
+static constexpr int P2_COLS = 2;
+static constexpr int P2_ROWS = 4;
+static constexpr int P2_SLOTS = P2_COLS * P2_ROWS;              /* 8 per subpage */
+static constexpr int P2_SUB_PAGES = 3;
+static constexpr int P2_SLOT_TOTAL = P2_SUB_PAGES * P2_SLOTS;    /* 24 */
+static constexpr int P2_CARD_W = 152;
+static constexpr int P2_CARD_H = 46;
+static constexpr int P2_X0 = 5;
+static constexpr int P2_X1 = 163;
+static constexpr int P2_Y0 = 4;
+static constexpr int P2_GAP_Y = 4;
+static constexpr int P2_NAV_Y = 204;
+static constexpr int P2_NAV_H = 32;
 
 static lv_obj_t *sRoot = nullptr;
-static lv_obj_t *sCell[P2_CELLS] = {nullptr};
-static lv_obj_t *sCellName[P2_CELLS] = {nullptr};
-static lv_obj_t *sCellAccent[P2_CELLS] = {nullptr};
-static sgThemeV3::TopBar sTopBar;
+static lv_obj_t *sCell[P2_SLOT_TOTAL] = {nullptr};
+static lv_obj_t *sCellName[P2_SLOT_TOTAL] = {nullptr};
+static lv_obj_t *sCellAccent[P2_SLOT_TOTAL] = {nullptr};
+static char sCellText[P2_SLOT_TOTAL][24] = {};
+static lv_color_t sCellColor[P2_SLOT_TOTAL];
+static lv_color_t sCellAccentColor[P2_SLOT_TOTAL];
+
+static lv_obj_t *sPrevBtn = nullptr;
+static lv_obj_t *sNextBtn = nullptr;
+static lv_obj_t *sPageLabel = nullptr;
+static uint8_t sSubPage = 0;
+
+static lv_obj_t *sModal = nullptr;
+static lv_obj_t *sModalTitle = nullptr;
+static lv_obj_t *sModalUnit = nullptr;
+static lv_obj_t *sModalNow = nullptr;
+static lv_obj_t *sModalMin = nullptr;
+static lv_obj_t *sModalMax = nullptr;
+static lv_obj_t *sChart = nullptr;
+static lv_chart_series_t *sChartSeries = nullptr;
+static int sModalSensor = -1;
+static bool sModalOpen = false;
 static uint16_t sBuiltBg = 0;
 
-static char sCellText[P2_CELLS][20];
-static lv_color_t sCellColor[P2_CELLS];
-static lv_color_t sCellAccentColor[P2_CELLS];
+/* 18 sensors, ordered by the three subpages:
+ * 0 RPM, 1 SPEED, 2 AFR, 3 ECT, 4 TPS, 5 BAT, 6 IGN, 7 INJ
+ * 8 TPS V, 9 ECT V, 10 IAT, 11 IAT V, 12 MAP, 13 MAP V, 14 O2, 15 IACV
+ * 16 STFT, 17 LTFT
+ */
+static const char *const P2_NAMES[18] = {
+  "RPM", "SPEED", "AFR", "ECT", "TPS", "BAT", "IGN", "INJ",
+  "TPS V", "ECT V", "IAT", "IAT V", "MAP", "MAP V", "O2", "IACV",
+  "STFT", "LTFT"
+};
+static const char *const P2_UNITS[18] = {
+  "rpm", "km/h", "AFR", "°C", "%", "V", "deg", "ms",
+  "V", "V", "°C", "V", "KPa", "V", "V", "pulse",
+  "%", "%"
+};
 
-/* Value box per cell. Every box shares x=3..45, y=26..48.
- * Short names: x=32 w=64 (historical); this 6x3 layout uses the full 42px.
- * Normal cells are 12px; INJ/IGN/STFT/LTFT are 10px so the full
- * "120.00M" / "+100.0D" / "%+.1f%%" strings fit the 42px value box.
- * 10px glyphs are used for those 7-8 character strings; 12px for the
- * shorter 4-6 character values. */
+/* Each subpage is a 2x4 card grid. Subpage 2 has 6 clean empty slots. */
+static constexpr int P2_SLOT_SUB[P2_SLOT_TOTAL] = {
+  0, 0, 0, 0, 0, 0, 0, 0,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  2, 2, -1, -1, -1, -1, -1, -1
+};
+static constexpr int P2_SLOT_SENSOR[P2_SLOT_TOTAL] = {
+  0, 1, 2, 3, 4, 5, 6, 7,
+  8, 9, 10, 11, 12, 13, 14, 15,
+  16, 17, -1, -1, -1, -1, -1, -1
+};
+
 enum : uint8_t { P2_NORMAL = 0, P2_WARN = 1, P2_ALERT = 2, P2_CRIT = 3, P2_DIM = 4 };
 
-static inline void p2MakeBar(lv_obj_t *o) {
-  if (!o) return;
-  // Top bar is the slim transparent header from sgThemeV3::buildTopBar;
-  // never repaint it opaque here.
-  lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(o, sgThemeV3::bg(), LV_PART_MAIN);
-  lv_obj_set_style_border_width(o, 0, LV_PART_MAIN);
-  lv_obj_set_style_border_color(o, sgThemeV3::border(), LV_PART_MAIN);
-  lv_obj_set_style_border_opa(o, LV_OPA_TRANSP, LV_PART_MAIN);
-  lv_obj_set_style_radius(o, 0, LV_PART_MAIN);
-  lv_obj_set_style_pad_all(o, 0, LV_PART_MAIN);
-  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-}
+/* 18 * 60 * 4 B ring buffer = 4,320 B, plus 60-point chart arrays. */
+static float sP2Ring[18][60] = {};
+static uint8_t sP2Head[18] = {0};
+static uint8_t sP2Count[18] = {0};
+static lv_coord_t sP2ChartY[60] = {};
+static lv_coord_t sP2ChartX[60] = {};
+
+static float p2SensorFloat(int i);
 
 static inline void p2MakeCard(lv_obj_t *o, lv_color_t fill) {
   if (!o) return;
@@ -1015,9 +1076,6 @@ static inline void p2MakeCard(lv_obj_t *o, lv_color_t fill) {
   lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-/* Accent gutter colour per state. sgThemeV3::alert() collapses to the same
- * brown as amber() in DAY, so ALERT uses the cockpit orange (0xFF8A00, which
- * is also alert() in every dark mode) to keep WARN/ALERT/CRIT distinct. */
 static lv_color_t p2Accent(uint8_t st) {
   switch (st) {
     case P2_CRIT: return sgThemeV3::red();
@@ -1028,20 +1086,8 @@ static lv_color_t p2Accent(uint8_t st) {
   }
 }
 
-static const char *const CELL_NAMES[P2_CELLS] = {
-  "RPM",   "TPS",   "TPS V", "ECT",   "ECT V", "IAT",
-  "IAT V", "MAP",   "MAP V", "SPEED", "BAT",   "INJ",
-  "IGN",   "AFR",   "O2",    "STFT", "LTFT",  "IACV"
-}; /* STFT/LTFT carry their % in the value; the 10px name stays short. */
-
-static void sOnBrightnessClick(lv_event_t *) {
-  sgBrightnessMode = (uint8_t)((sgBrightnessMode + 1U) % 6U);
-  sgSettingsSaveBrightness();
-  sgUiInvalidate();
-}
-
-inline void setCellIfChanged(int i, const char *txt, lv_color_t color) {
-  if (i < 0 || i >= P2_CELLS || !sCell[i]) return;
+static void setCellIfChanged(int i, const char *txt, lv_color_t color) {
+  if (i < 0 || i >= P2_SLOT_TOTAL || !sCell[i]) return;
   if (!txt) txt = "--";
   if (strcmp(sCellText[i], txt) != 0) {
     lv_label_set_text(sCell[i], txt);
@@ -1054,19 +1100,251 @@ inline void setCellIfChanged(int i, const char *txt, lv_color_t color) {
   }
 }
 
-/* Only the 2px top accent is repainted; the card bg/border are never touched. */
-inline void setAccentIfChanged(int i, lv_color_t color) {
-  if (i < 0 || i >= P2_CELLS || !sCellAccent[i]) return;
+static void setAccentIfChanged(int i, lv_color_t color) {
+  if (i < 0 || i >= P2_SLOT_TOTAL || !sCellAccent[i]) return;
   if (sCellAccentColor[i].full != color.full) {
     lv_obj_set_style_bg_color(sCellAccent[i], color, LV_PART_MAIN);
     sCellAccentColor[i] = color;
   }
 }
 
-inline void teardown() {
+static void p2CloseModal() {
+  sModalOpen = false;
+  sModalSensor = -1;
+  if (sModal) lv_obj_add_flag(sModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void p2CloseModalEvent(lv_event_t *) { p2CloseModal(); }
+
+static void p2RingMinMax(int sensor, float &mn, float &mx, int &count) {
+  mn = 1.0e9f;
+  mx = -1.0e9f;
+  count = sP2Count[sensor];
+  const int start = (int)((sP2Head[sensor] - sP2Count[sensor] + 60) % 60);
+  for (int j = 0; j < count; ++j) {
+    const float v = sP2Ring[sensor][(start + j) % 60];
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+}
+
+static void p2RefreshChart() {
+  if (!sChart || !sChartSeries || sModalSensor < 0) return;
+  const int sensor = sModalSensor;
+  float mn = 0.0f, mx = 0.0f;
+  int count = 0;
+  p2RingMinMax(sensor, mn, mx, count);
+  if (count == 0) { mn = 0.0f; mx = 0.0f; }
+  else if (mn == mx) { mn -= 0.5f; mx += 0.5f; }
+  const float pad = (mx - mn) * 0.10f;
+  const float yMin = mn - pad;
+  const float yMax = mx + pad;
+  lv_coord_t cyMin = (lv_coord_t)(yMin * 100.0f);
+  lv_coord_t cyMax = (lv_coord_t)(yMax * 100.0f);
+  if (cyMax <= cyMin) cyMax = cyMin + 1;
+  lv_chart_set_range(sChart, LV_CHART_AXIS_PRIMARY_Y, cyMin, cyMax);
+
+  const int start = (int)((sP2Head[sensor] - sP2Count[sensor] + 60) % 60);
+  for (int j = 0; j < 60; ++j) {
+    const float v = (j < count) ? sP2Ring[sensor][(start + j) % 60] : 0.0f;
+    sP2ChartY[j] = (lv_coord_t)(v * 100.0f);
+  }
+  lv_chart_set_ext_y_array(sChart, sChartSeries, sP2ChartY);
+  lv_chart_set_ext_x_array(sChart, sChartSeries, sP2ChartX);
+
+  if (sModalMin) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), "MIN %.1f", mn);
+    sgThemeV3::setText(sModalMin, buf);
+  }
+  if (sModalMax) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), "MAX %.1f", mx);
+    sgThemeV3::setText(sModalMax, buf);
+  }
+  if (sModalNow) {
+    char buf[48];
+    snprintf(buf, sizeof(buf), "NOW %.1f", p2SensorFloat(sensor));
+    sgThemeV3::setText(sModalNow, buf);
+  }
+}
+
+static void p2OpenModal(int sensor) {
+  if (sensor < 0 || sensor >= 18) return;
+  sModalSensor = sensor;
+  sModalOpen = true;
+  if (sModalTitle) sgThemeV3::setText(sModalTitle, P2_NAMES[sensor]);
+  if (sModalUnit) sgThemeV3::setText(sModalUnit, P2_UNITS[sensor]);
+  p2RefreshChart();
+  if (sModal) lv_obj_clear_flag(sModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void p2CardTap(lv_event_t *event) {
+  const int i = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(event));
+  if (i < 0 || i >= P2_SLOT_TOTAL) return;
+  p2OpenModal(P2_SLOT_SENSOR[i]);
+}
+
+static void p2ShowSubpage(int sub) {
+  if (sub < 0 || sub >= P2_SUB_PAGES) return;
+  if (sSubPage == sub) return;
+  sSubPage = (uint8_t)sub;
+  for (int i = 0; i < P2_SLOT_TOTAL; ++i) {
+    if (P2_SLOT_SUB[i] == sSubPage) lv_obj_clear_flag(sCell[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sCell[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  if (sPageLabel) {
+    char buf[24];
+    snprintf(buf, sizeof(buf), "PAGE %u/%u", (unsigned)sSubPage + 1U,
+             (unsigned)P2_SUB_PAGES);
+    sgThemeV3::setText(sPageLabel, buf);
+  }
+  if (sModalOpen) p2CloseModal();
+}
+
+static void p2PrevClick(lv_event_t *) {
+  p2ShowSubpage((int)((sSubPage + P2_SUB_PAGES - 1U) % P2_SUB_PAGES));
+}
+
+static void p2NextClick(lv_event_t *) {
+  p2ShowSubpage((int)((sSubPage + 1U) % P2_SUB_PAGES));
+}
+
+static void p2BuildCard(int i) {
+  const int sensor = P2_SLOT_SENSOR[i];
+  const int col = i % P2_COLS;
+  const int row = i / P2_COLS;
+  const int x = (col == 0) ? P2_X0 : P2_X1;
+  const int y = P2_Y0 + row * (P2_CARD_H + P2_GAP_Y);
+
+  lv_obj_t *cell = sgThemeV3::v3Slot(sRoot, x, y, P2_CARD_W, P2_CARD_H);
+  lv_obj_t *bg = sgThemeV3::rect(cell, 0, 0, P2_CARD_W, P2_CARD_H,
+                                sgThemeV3::card(), LV_OPA_COVER, 3);
+  p2MakeCard(bg, sgThemeV3::card());
+
+  const lv_color_t accent = (sensor >= 0) ? sgThemeV3::border() : sgThemeV3::dim();
+  sCellAccent[i] = sgThemeV3::rect(bg, 0, 0, 3, P2_CARD_H, accent,
+                                  LV_OPA_COVER, 0);
+  sCellName[i] = sgThemeV3::label(
+      bg, sensor >= 0 ? P2_NAMES[sensor] : "EMPTY", 8, 3, 112,
+      sgThemeV3::dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_LEFT);
+
+  lv_obj_t *unitBg = sgThemeV3::rect(bg, 124, 3, 24, 15,
+                                    sgThemeV3::cardSub(), LV_OPA_COVER, 8);
+  sgThemeV3::label(unitBg, sensor >= 0 ? P2_UNITS[sensor] : "", 0, 0, 24,
+                   sgThemeV3::dim(), &lv_font_montserrat_10,
+                   LV_TEXT_ALIGN_CENTER);
+
+  sCell[i] = sgThemeV3::label(bg, "--", 8, 22, 140, sgThemeV3::text(),
+                             &lv_font_montserrat_22, LV_TEXT_ALIGN_RIGHT);
+
+  if (sensor >= 0) {
+    lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(cell, p2CardTap, LV_EVENT_CLICKED,
+                        (void *)(intptr_t)i);
+  }
+  sCellText[i][0] = '\0';
+  sCellColor[i] = sgThemeV3::text();
+  sCellAccentColor[i] = accent;
+}
+
+static void p2BuildNav() {
+  auto makeBtn = [](lv_obj_t *parent, int x, const char *txt,
+                    lv_color_t color, lv_obj_t **out) {
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_pos(b, x, P2_NAV_Y);
+    lv_obj_set_size(b, 96, P2_NAV_H);
+    lv_obj_set_style_bg_color(b, sgThemeV3::card(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(b, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(b, color, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(b, 3, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_12, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, color, LV_PART_MAIN);
+    lv_obj_center(l);
+    *out = b;
+  };
+
+  makeBtn(sRoot, 20, "< PREV", sgThemeV3::accent(), &sPrevBtn);
+  makeBtn(sRoot, 204, "NEXT >", sgThemeV3::accent(), &sNextBtn);
+  sPageLabel = sgThemeV3::label(sRoot, "PAGE 1/3", 112, P2_NAV_Y + 4, 96,
+                               sgThemeV3::text(), &lv_font_montserrat_12,
+                               LV_TEXT_ALIGN_CENTER);
+
+  lv_obj_add_event_cb(sPrevBtn, p2PrevClick, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(sNextBtn, p2NextClick, LV_EVENT_CLICKED, nullptr);
+}
+
+static void p2BuildModal() {
+  sModal = sgThemeV3::rect(sRoot, 6, 6, 308, 228, sgThemeV3::card(),
+                          LV_OPA_COVER, 4);
+  lv_obj_set_style_border_width(sModal, 2, LV_PART_MAIN);
+  lv_obj_set_style_border_color(sModal, sgThemeV3::accent(), LV_PART_MAIN);
+  lv_obj_set_style_border_opa(sModal, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_clear_flag(sModal, LV_OBJ_FLAG_SCROLLABLE);
+
+  sModalTitle = sgThemeV3::label(sModal, "SENSOR", 12, 7, 218,
+                                sgThemeV3::text(), &lv_font_montserrat_12,
+                                LV_TEXT_ALIGN_LEFT);
+  sModalUnit = sgThemeV3::label(sModal, "", 232, 9, 60, sgThemeV3::accent(),
+                               &lv_font_montserrat_10, LV_TEXT_ALIGN_RIGHT);
+  sModalNow = sgThemeV3::label(sModal, "NOW --", 12, 27, 280,
+                              sgThemeV3::text(), &lv_font_montserrat_18,
+                              LV_TEXT_ALIGN_LEFT);
+  sModalMin = sgThemeV3::label(sModal, "MIN --", 12, 52, 280,
+                              sgThemeV3::dim(), &lv_font_montserrat_10,
+                              LV_TEXT_ALIGN_LEFT);
+  sModalMax = sgThemeV3::label(sModal, "MAX --", 12, 64, 280,
+                              sgThemeV3::dim(), &lv_font_montserrat_10,
+                              LV_TEXT_ALIGN_LEFT);
+
+  sChart = lv_chart_create(sModal);
+  lv_obj_set_pos(sChart, 10, 78);
+  lv_obj_set_size(sChart, 290, 138);
+  lv_chart_set_type(sChart, LV_CHART_TYPE_LINE);
+  lv_chart_set_point_count(sChart, 60);
+  lv_chart_set_range(sChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1);
+  lv_chart_set_div_line_count(sChart, 4, 6);
+  sChartSeries = lv_chart_add_series(sChart, sgThemeV3::accent(),
+                                     LV_CHART_AXIS_PRIMARY_Y);
+  lv_chart_set_series_color(sChart, sChartSeries, sgThemeV3::accent());
+  for (int i = 0; i < 60; ++i) sP2ChartX[i] = i;
+  lv_chart_set_ext_x_array(sChart, sChartSeries, sP2ChartX);
+  lv_chart_set_ext_y_array(sChart, sChartSeries, sP2ChartY);
+
+  lv_obj_t *xBtn = lv_btn_create(sModal);
+  lv_obj_set_pos(xBtn, 262, 8);
+  lv_obj_set_size(xBtn, 36, 28);
+  lv_obj_set_style_bg_opa(xBtn, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_set_style_border_width(xBtn, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(xBtn, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(xBtn, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *xLabel = lv_label_create(xBtn);
+  lv_label_set_text(xLabel, "X");
+  lv_obj_set_style_text_font(xLabel, &lv_font_montserrat_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(xLabel, sgThemeV3::amber(), LV_PART_MAIN);
+  lv_obj_center(xLabel);
+  lv_obj_add_event_cb(xBtn, (lv_event_cb_t)p2CloseModalEvent, LV_EVENT_CLICKED,
+                      nullptr);
+
+  lv_obj_add_flag(sModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void teardown() {
   sRoot = nullptr;
-  memset(&sTopBar, 0, sizeof(sTopBar));
-  for (int i = 0; i < P2_CELLS; ++i) {
+  sSubPage = 0xFF;
+  sModalOpen = false;
+  sModalSensor = -1;
+  if (sModal) lv_obj_add_flag(sModal, LV_OBJ_FLAG_HIDDEN);
+  sPrevBtn = sNextBtn = sPageLabel = nullptr;
+  sChartSeries = nullptr;
+  sChart = nullptr;
+  for (int i = 0; i < P2_SLOT_TOTAL; ++i) {
     sCell[i] = nullptr;
     sCellName[i] = nullptr;
     sCellAccent[i] = nullptr;
@@ -1076,64 +1354,181 @@ inline void teardown() {
   }
 }
 
+static float p2SensorFloat(int i) {
+  switch (i) {
+    case 0: return (float)sgGauge.rpm;
+    case 1: return (sgBtClientConnected && sgGauge.gpsSats >= 3)
+                   ? (float)sgGauge.speedKmh : 0.0f;
+    case 2: return (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
+    case 3: return (float)sgGauge.tempC;
+    case 4: return (float)sgGauge.tps;
+    case 5: return (float)sgGauge.batteryV;
+    case 6: return (float)sgGauge.ignitionDeg;
+    case 7: return (float)sgGauge.injectorMs;
+    case 8: return (float)sgGauge.tpsVolt;
+    case 9: return (float)sgGauge.ectVolt;
+    case 10: return (float)sgGauge.iatC;
+    case 11: return (float)sgGauge.iatVolt;
+    case 12: return (float)sgGauge.mapKpa;
+    case 13: return (float)sgGauge.mapVolt;
+    case 14: return (float)sgGauge.o2Volt;
+    case 15: return (float)sgGauge.iacvPulse;
+    case 16: return (float)sgGauge.stftPct;
+    case 17: return (float)sgGauge.ltftPct;
+    default: return 0.0f;
+  }
+}
+
+static void p2SensorText(int i, char *out, size_t n, lv_color_t &color,
+                        uint8_t &state) {
+  const int ectAlert = (sgGaugeSettings.ectAlertTempC > 0)
+                           ? sgGaugeSettings.ectAlertTempC : 105;
+  const float afrLean = (sgGaugeSettings.afrLeanAlertThres > 0.0f)
+                           ? sgGaugeSettings.afrLeanAlertThres : 15.5f;
+  const float afrRich = (sgGaugeSettings.afrRichAlertThres > 0.0f)
+                           ? sgGaugeSettings.afrRichAlertThres : 11.5f;
+  const float afrDisplay = (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
+  const bool gpsLive = (sgBtClientConnected && sgGauge.gpsSats >= 3);
+
+  color = sgThemeV3::text();
+  state = P2_NORMAL;
+  out[0] = '\0';
+
+  switch (i) {
+    case 0: {
+      snprintf(out, n, "%u", (unsigned)sgGauge.rpm);
+      if (sgGauge.rpm >= 9500) { color = sgThemeV3::red(); state = P2_CRIT; }
+      else if (sgGauge.rpm >= 8500) { color = sgThemeV3::alert(); state = P2_ALERT; }
+      else if (sgGauge.rpm >= 7000) { color = sgThemeV3::yellow(); state = P2_WARN; }
+      break;
+    }
+    case 1:
+      if (gpsLive) snprintf(out, n, "%u", (unsigned)sgGauge.speedKmh);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 2:
+      if (afrDisplay > 0.1f) {
+        snprintf(out, n, "%.1f", afrDisplay);
+        if (afrDisplay > afrLean + 1.0f || afrDisplay < afrRich - 1.0f) {
+          color = sgThemeV3::red(); state = P2_CRIT;
+        } else if (afrDisplay > afrLean - 1.0f || afrDisplay < afrRich + 1.0f) {
+          color = sgThemeV3::amber(); state = P2_WARN;
+        }
+      } else {
+        snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM;
+      }
+      break;
+    case 3: {
+      const int16_t tempC = sgGauge.tempC;
+      snprintf(out, n, "%dC", (int)tempC);
+      if (tempC > ectAlert + 10) { color = sgThemeV3::red(); state = P2_CRIT; }
+      else if (tempC > ectAlert) { color = sgThemeV3::alert(); state = P2_ALERT; }
+      else if (tempC > ectAlert - 5) { color = sgThemeV3::amber(); state = P2_WARN; }
+      break;
+    }
+    case 4:
+      snprintf(out, n, "%.1f%%", (double)sgGauge.tps);
+      break;
+    case 5:
+      snprintf(out, n, "%.1fV", (double)sgGauge.batteryV);
+      if (sgGauge.batteryV < 11.5f) { color = sgThemeV3::red(); state = P2_CRIT; }
+      else if (sgGauge.batteryV < 12.0f) { color = sgThemeV3::amber(); state = P2_WARN; }
+      else color = sgThemeV3::green();
+      break;
+    case 6:
+      snprintf(out, n, "%+.1fD", (double)sgGauge.ignitionDeg);
+      break;
+    case 7:
+      snprintf(out, n, "%.2fM", (double)sgGauge.injectorMs);
+      break;
+    case 8:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.2fV", (double)sgGauge.tpsVolt);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 9:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.2fV", (double)sgGauge.ectVolt);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 10:
+      if (sgGauge.t17Ok) snprintf(out, n, "%dC", (int)sgGauge.iatC);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 11:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.2fV", (double)sgGauge.iatVolt);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 12:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.1fK", (double)sgGauge.mapKpa);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 13:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.2fV", (double)sgGauge.mapVolt);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 14:
+      if (sgGauge.t17Ok) snprintf(out, n, "%.2fV", (double)sgGauge.o2Volt);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 15:
+      if (sgGauge.t17Ok) snprintf(out, n, "%u", (unsigned)sgGauge.iacvPulse);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 16:
+      if (sgGauge.t20Ok) snprintf(out, n, "%+.1f%%", (double)sgGauge.stftPct);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    case 17:
+      if (sgGauge.t20Ok) snprintf(out, n, "%+.1f%%", (double)sgGauge.ltftPct);
+      else { snprintf(out, n, "--"); color = sgThemeV3::dim(); state = P2_DIM; }
+      break;
+    default:
+      snprintf(out, n, "--");
+      color = sgThemeV3::dim();
+      state = P2_DIM;
+      break;
+  }
+}
+
+static void p2PushSample(int sensor, float value) {
+  if (sensor < 0 || sensor >= 18) return;
+  sP2Ring[sensor][sP2Head[sensor]] = value;
+  sP2Head[sensor] = (uint8_t)((sP2Head[sensor] + 1U) % 60U);
+  if (sP2Count[sensor] < 60U) sP2Count[sensor]++;
+}
+
+static void p2RefreshCards() {
+  for (int i = 0; i < P2_SLOT_TOTAL; ++i) {
+    const int sensor = P2_SLOT_SENSOR[i];
+    if (sensor < 0) {
+      setCellIfChanged(i, "--", sgThemeV3::dim());
+      setAccentIfChanged(i, sgThemeV3::dim());
+      continue;
+    }
+    char txt[32];
+    lv_color_t color = sgThemeV3::text();
+    uint8_t state = P2_NORMAL;
+    p2SensorText(sensor, txt, sizeof(txt), color, state);
+    setCellIfChanged(i, txt, color);
+    setAccentIfChanged(i, p2Accent(state));
+  }
+}
+
 inline void build(lv_obj_t *root) {
   teardown();
   sRoot = root;
-  for (int i = 0; i < P2_CELLS; ++i) sCellColor[i] = sgThemeV3::border();
-
   sgThemeV3::refresh();
   sBuiltBg = sgThemeV3::bg().full;
   lv_obj_set_style_bg_color(root, sgThemeV3::bg(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
-  // Opaque root surface only - no bitmap backdrop (assets removed to save flash).
-  sgThemeV3::buildTopBar(root, "LIVE 18", sTopBar);
-  p2MakeBar(sTopBar.bar);
-  lv_obj_add_flag(sTopBar.bar, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(sTopBar.bar, sOnBrightnessClick, LV_EVENT_CLICKED, nullptr);
-
-  for (int i = 0; i < P2_CELLS; ++i) {
-    const int col = i % P2_COLS;
-    const int row = i / P2_COLS;
-    const int x = P2_X0 + col * (P2_CELL_W + P2_GAP_X);
-    const int y = P2_Y0 + row * (P2_CELL_H + P2_GAP);
-
-    /* Zero-pad slot: card + 2px top accent bar, then children aligned inside. */
-    lv_obj_t *cell = sgThemeV3::v3Slot(root, x, y, P2_CELL_W, P2_CELL_H);
-    lv_obj_t *bg = sgThemeV3::rect(cell, 0, 0, P2_CELL_W, P2_CELL_H,
-                                  sgThemeV3::card(), LV_OPA_COVER, 3);
-    p2MakeCard(bg, sgThemeV3::card());
-    /* 2px top accent by row: 0=silver, 1=white, 2=crimson. */
-    const lv_color_t accent = (row == 0) ? sgThemeV3::dim()
-                            : (row == 1 ? sgThemeV3::text() : sgThemeV3::red());
-    sCellAccent[i] = sgThemeV3::rect(bg, 0, 0, P2_CELL_W, 2, accent, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(bg, LV_OBJ_FLAG_SCROLLABLE);
-
-    /* Name: 10px at x=3..45, y=5..19. Value: 12px at x=3..45, y=26..48.
-     * STFT/LTFT use 10px so "+100.0%" fits the 42px value box. */
-    lv_obj_t *nameBox = sgThemeV3::v3Slot(bg, 3, 5, 42, 14);
-    sCellName[i] = sgThemeV3::label(nameBox, CELL_NAMES[i], 0, 0, 42,
-                                   sgThemeV3::dim(), &lv_font_montserrat_10,
-                                   LV_TEXT_ALIGN_LEFT);
-
-    lv_obj_t *valBox = sgThemeV3::v3Slot(bg, 3, 26, 42, 22);
-    sCell[i] = sgThemeV3::label(valBox, "--", 0, 0, 42, sgThemeV3::text(),
-                               &lv_font_montserrat_12, LV_TEXT_ALIGN_RIGHT);
-  }
-
-  /* Footer y=228..240 (last row ends at y=225). */
-  lv_obj_t *footer = sgThemeV3::rect(root, 6, 228, 314, 12,
-                                    sgThemeV3::cardSub(), LV_OPA_COVER, 3);
-  p2MakeCard(footer, sgThemeV3::cardSub());
-  sgThemeV3::label(footer, "WARN=AMBER ALERT=ORANGE CRIT=RED NO DATA=DIM", 6, 0, 314,
-                   sgThemeV3::dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
+  for (int i = 0; i < P2_SLOT_TOTAL; ++i) p2BuildCard(i);
+  p2BuildNav();
+  p2BuildModal();
+  p2ShowSubpage(0);
   lv_obj_add_event_cb(sRoot, sgSwipeHandler, LV_EVENT_GESTURE, nullptr);
 }
 
-/* STFT/LTFT use 14px so the full "%+.1f%%" (incl. +100.0% = 55px) fits the
- * 56px box; at 16px it is wider than 56 and would collide with the 10px name.
- * No transform_zoom (LVGL 8.4 renders 0 px when zoom != 256). */
 inline void update() {
   if (!sRoot) return;
   sgThemeV3::refresh();
@@ -1146,110 +1541,9 @@ inline void update() {
     return;
   }
 
-  char b[P2_CELLS][20] = {};
-  lv_color_t color[P2_CELLS];
-  uint8_t state[P2_CELLS];
-  for (int i = 0; i < P2_CELLS; ++i) {
-    color[i] = sgThemeV3::text();
-    state[i] = P2_NORMAL;
-  }
-  const int ectAlert = (sgGaugeSettings.ectAlertTempC > 0)
-                       ? sgGaugeSettings.ectAlertTempC : 105;
-  const float afrLean = (sgGaugeSettings.afrLeanAlertThres > 0.0f)
-                       ? sgGaugeSettings.afrLeanAlertThres : 15.5f;
-  const float afrRich = (sgGaugeSettings.afrRichAlertThres > 0.0f)
-                       ? sgGaugeSettings.afrRichAlertThres : 11.5f;
-  const float afrDisplay = (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
-  const bool gpsLive = sgBtClientConnected && sgGauge.gpsSats >= 3;
-
-  /* Full-precision formats; boxes come from P2_VAL_X/W/FONT above. */
-  snprintf(b[0],  sizeof(b[0]),  "%u",      (unsigned)sgGauge.rpm);
-  snprintf(b[1],  sizeof(b[1]),  "%.1f%%",  (double)sgGauge.tps);
-  snprintf(b[2],  sizeof(b[2]),  "%.2fV",   (double)sgGauge.tpsVolt);
-  snprintf(b[3],  sizeof(b[3]),  "%dC",     (int)sgGauge.tempC);
-  snprintf(b[4],  sizeof(b[4]),  "%.2fV",   (double)sgGauge.ectVolt);
-  snprintf(b[5],  sizeof(b[5]),  "%dC",     (int)sgGauge.iatC);
-  snprintf(b[6],  sizeof(b[6]),  "%.2fV",   (double)sgGauge.iatVolt);
-  snprintf(b[7],  sizeof(b[7]),  "%.1fK",   (double)sgGauge.mapKpa);
-  snprintf(b[8],  sizeof(b[8]),  "%.2fV",   (double)sgGauge.mapVolt);
-  if (gpsLive) {
-    snprintf(b[9],  sizeof(b[9]),  "%u",    (unsigned)sgGauge.speedKmh);
-  } else {
-    snprintf(b[9],  sizeof(b[9]),  "--");
-  }
-  snprintf(b[10], sizeof(b[10]), "%.1fV",   (double)sgGauge.batteryV);
-  snprintf(b[11], sizeof(b[11]), "%.2fM",   (double)sgGauge.injectorMs);
-  snprintf(b[12], sizeof(b[12]), "%+.1fD",  (double)sgGauge.ignitionDeg);
-  snprintf(b[13], sizeof(b[13]), "%.1f",    (double)afrDisplay);
-  snprintf(b[14], sizeof(b[14]), "%.2fV",   (double)sgGauge.o2Volt);
-  snprintf(b[15], sizeof(b[15]), "%+.1f%%", (double)sgGauge.stftPct);
-  snprintf(b[16], sizeof(b[16]), "%+.1f%%", (double)sgGauge.ltftPct);
-  snprintf(b[17], sizeof(b[17]), "%u",      (unsigned)sgGauge.iacvPulse);
-
-  /* No-data: keep the sensor, blank the value, dim text + gutter. */
-  if (!sgGauge.t17Ok) {
-    static const uint8_t idx[] = {2, 4, 5, 6, 7, 8, 17};
-    for (unsigned n = 0; n < sizeof(idx); ++n) {
-      strcpy(b[idx[n]], "--");
-      color[idx[n]] = sgThemeV3::dim();
-      state[idx[n]] = P2_DIM;
-    }
-  }
-  if (!sgGauge.t20Ok) {
-    static const uint8_t idx[] = {15, 16};
-    for (unsigned n = 0; n < sizeof(idx); ++n) {
-      strcpy(b[idx[n]], "--");
-      color[idx[n]] = sgThemeV3::dim();
-      state[idx[n]] = P2_DIM;
-    }
-  }
-  if (!gpsLive) {
-    strcpy(b[9], "--");
-    color[9] = sgThemeV3::dim();
-    state[9] = P2_DIM;
-  }
-
-  /* RPM: 7000 warn / 8500 alert / 9500 critical. */
-  if (sgGauge.rpm >= 9500)       { color[0] = sgThemeV3::red();    state[0] = P2_CRIT; }
-  else if (sgGauge.rpm >= 8500)  { color[0] = sgThemeV3::alert();  state[0] = P2_ALERT; }
-  else if (sgGauge.rpm >= 7000)  { color[0] = sgThemeV3::yellow(); state[0] = P2_WARN; }
-  else { color[0] = sgThemeV3::text(); state[0] = P2_NORMAL; }
-
-  /* ECT: ectAlert-5 warn / ectAlert alert / ectAlert+10 critical. */
-  if (sgGauge.tempC > ectAlert + 10)     { color[3] = sgThemeV3::red();    state[3] = P2_CRIT; }
-  else if (sgGauge.tempC > ectAlert)     { color[3] = sgThemeV3::alert();  state[3] = P2_ALERT; }
-  else if (sgGauge.tempC > ectAlert - 5) { color[3] = sgThemeV3::amber();  state[3] = P2_WARN; }
-  else { color[3] = sgThemeV3::text(); state[3] = P2_NORMAL; }
-
-  /* BAT: <11.5 critical, <12.0 warning, healthy green value. */
-  if (sgGauge.batteryV < 11.5f)      { color[10] = sgThemeV3::red();   state[10] = P2_CRIT; }
-  else if (sgGauge.batteryV < 12.0f) { color[10] = sgThemeV3::amber(); state[10] = P2_WARN; }
-  else { color[10] = sgThemeV3::green(); state[10] = P2_NORMAL; }
-
-  /* AFR: far outside the lean/rich limits = critical, just outside = warning,
-   * inside = normal. (The old mapping painted in-range AFR as alert.) */
-  if (afrDisplay > afrLean + 1.0f || afrDisplay < afrRich - 1.0f) {
-    color[13] = sgThemeV3::red();   state[13] = P2_CRIT;
-  } else if (afrDisplay > afrLean - 1.0f || afrDisplay < afrRich + 1.0f) {
-    color[13] = sgThemeV3::amber(); state[13] = P2_WARN;
-  } else {
-    color[13] = sgThemeV3::text();  state[13] = P2_NORMAL;
-  }
-  if (afrDisplay <= 0.1f) {
-    color[13] = sgThemeV3::dim();
-    state[13] = P2_DIM;
-  }
-
-  for (int i = 0; i < P2_CELLS; ++i) {
-    setCellIfChanged(i, b[i], color[i]);
-    setAccentIfChanged(i, p2Accent(state[i]));
-    lv_obj_set_style_text_font(sCell[i],
-                               (i == 11 || i == 12 || i == 15 || i == 16)
-                                   ? &lv_font_montserrat_10
-                                   : &lv_font_montserrat_12,
-                               LV_PART_MAIN);
-  }
-  sgThemeV3::updateTopBar(sTopBar, "LIVE 18");
+  for (int i = 0; i < 18; ++i) p2PushSample(i, p2SensorFloat(i));
+  p2RefreshCards();
+  if (sModalOpen) p2RefreshChart();
 }
 
 }  // namespace sgPage2V2
@@ -1271,7 +1565,6 @@ static lv_obj_t *sBtnClear = nullptr;
 static lv_obj_t *sBtnReadLabel = nullptr;
 static lv_obj_t *sBtnClearLabel = nullptr;
 static lv_obj_t *sHint = nullptr;
-static sgThemeV3::TopBar sTopBar;
 static uint16_t sBuiltBg = 0;
 
 static char sSummaryCache[48] = {0};
@@ -1360,7 +1653,6 @@ static void styleButton(lv_obj_t *btn, lv_obj_t *lbl, bool armed, lv_color_t on)
 
 inline void teardown() {
   sRoot = nullptr;
-  memset(&sTopBar, 0, sizeof(sTopBar));
   sStatus = sSummary = sList = nullptr;
   sBtnRead = sBtnClear = sBtnReadLabel = sBtnClearLabel = sHint = nullptr;
   sSummaryCache[0] = '\0';
@@ -1378,11 +1670,9 @@ inline void build(lv_obj_t *root) {
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
   // Opaque root surface only - no bitmap backdrop (assets removed to save flash).
-  sgThemeV3::buildTopBar(root, "DTC DIAG", sTopBar);
-  p3MakeBar(sTopBar.bar);
 
-  // Status banner x=5,y=26,w=310,h=42 with a 2px crimson top bar.
-  lv_obj_t *banner = sgThemeV3::rect(root, 5, 26, 310, 42, sgThemeV3::card(), LV_OPA_COVER, 3);
+  // Status banner x=5,y=4,w=310,h=42 with a 2px crimson top bar.
+  lv_obj_t *banner = sgThemeV3::rect(root, 5, 4, 310, 42, sgThemeV3::card(), LV_OPA_COVER, 3);
   p3MakeCard(banner, sgThemeV3::card());
   sgThemeV3::rect(banner, 0, 0, 310, 2, sgThemeV3::red(), LV_OPA_COVER, 0);
   sgThemeV3::label(banner, "DTC STATUS", 6, 0, 90, sgThemeV3::dim(), &lv_font_montserrat_10);
@@ -1390,21 +1680,21 @@ inline void build(lv_obj_t *root) {
   sSummary = sgThemeV3::label(banner, "CUR 0  PAST 0  TOTAL 0", 6, 28, 300,
                               sgThemeV3::accent(), &lv_font_montserrat_10);
 
-  // Fault-code box x=5,y=72,w=310,h=118 with a 2px crimson top bar.
-  lv_obj_t *box = sgThemeV3::rect(root, 5, 72, 310, 118, sgThemeV3::card(), LV_OPA_COVER, 3);
+  // Fault-code box x=5,y=50,w=310,h=118 with a 2px crimson top bar.
+  lv_obj_t *box = sgThemeV3::rect(root, 5, 50, 310, 118, sgThemeV3::card(), LV_OPA_COVER, 3);
   p3MakeCard(box, sgThemeV3::card());
   sgThemeV3::rect(box, 0, 0, 310, 2, sgThemeV3::red(), LV_OPA_COVER, 0);
   sgThemeV3::label(box, "FAULT CODES (MAX 5)", 6, 4, 300, sgThemeV3::dim(), &lv_font_montserrat_10);
   sList = sgThemeV3::label(box, "--", 6, 19, 300, sgThemeV3::text(), &sg_font_thai_14);
 
-  sBtnRead = p3Button(root, 5, 192, 152, 34, "READ DTC", sgThemeV3::accent());
-  sBtnClear = p3Button(root, 163, 192, 152, 34, "CLEAR DTC", sgThemeV3::red());
+  sBtnRead = p3Button(root, 5, 170, 152, 34, "READ DTC", sgThemeV3::accent());
+  sBtnClear = p3Button(root, 163, 170, 152, 34, "CLEAR DTC", sgThemeV3::red());
   sBtnReadLabel = lv_obj_get_child(sBtnRead, 0);
   sBtnClearLabel = lv_obj_get_child(sBtnClear, 0);
   lv_obj_add_event_cb(sBtnRead, sOnDtcReadClick, LV_EVENT_CLICKED, nullptr);
   lv_obj_add_event_cb(sBtnClear, sOnDtcClearClick, LV_EVENT_CLICKED, nullptr);
 
-  sHint = sgThemeV3::label(root, "IO35: TAP NEXT | HOLD 0.8s READ/CLEAR", 6, 228, 308,
+  sHint = sgThemeV3::label(root, "IO35: TAP NEXT | HOLD 0.8s READ/CLEAR", 6, 206, 308,
                            sgThemeV3::dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
   lv_obj_add_event_cb(sRoot, sgSwipeHandler, LV_EVENT_GESTURE, nullptr);
 }
@@ -1480,7 +1770,6 @@ inline void update() {
   styleButton(sBtnRead, sBtnReadLabel, readArmed(), sgThemeV3::accent());
   styleButton(sBtnClear, sBtnClearLabel, clearArmed(), sgThemeV3::red());
   sgThemeV3::setText(sHint, "IO35: TAP NEXT | HOLD 0.8s READ/CLEAR");
-  sgThemeV3::updateTopBar(sTopBar, "DTC DIAG");
 }
 
 }  // namespace sgPage3V2
@@ -1504,7 +1793,7 @@ namespace sgPage4V2 {
 static constexpr int P4_ROWS = 8;
 static constexpr int P4_CARD_W = 154;
 static constexpr int P4_CARD_H = 40;
-static constexpr int P4_ROW_Y[4] = {26, 66, 106, 146};
+static constexpr int P4_ROW_Y[4] = {4, 44, 84, 124};
 static constexpr int P4_ACTION_Y = 209;
 static constexpr int P4_ACTION_H = 30;
 static constexpr int P4_ACTION_W = 74;
@@ -1531,7 +1820,6 @@ static inline void p4MakeBar(lv_obj_t *o) {
 }
 
 static lv_obj_t *sRoot = nullptr;
-static sgThemeV3::TopBar sTopBar;
 static lv_obj_t *sActionBtn[4] = {nullptr};
 static lv_obj_t *sActionLabel[4] = {nullptr};
 static lv_obj_t *sToast = nullptr;
@@ -1552,7 +1840,6 @@ static uint32_t sFactoryArmedAt = 0;
 
 static void teardown() {
   sRoot = nullptr;
-  memset(&sTopBar, 0, sizeof(sTopBar));
   for (int i = 0; i < 4; ++i) {
     sActionBtn[i] = nullptr;
     sActionLabel[i] = nullptr;
@@ -1878,18 +2165,6 @@ static void p4ApplyTheme() {
   if (!sRoot) return;
   lv_obj_set_style_bg_color(sRoot, sgThemeV3::bg(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sRoot, LV_OPA_COVER, LV_PART_MAIN);
-  if (sTopBar.bar) {
-    lv_obj_set_style_bg_opa(sTopBar.bar, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sTopBar.bar, sgThemeV3::bg(), LV_PART_MAIN);
-    lv_obj_set_style_border_width(sTopBar.bar, 0, LV_PART_MAIN);
-    lv_obj_set_style_border_opa(sTopBar.bar, LV_OPA_TRANSP, LV_PART_MAIN);
-  }
-  if (sTopBar.rule) lv_obj_set_style_bg_color(sTopBar.rule, sgThemeV3::border(), LV_PART_MAIN);
-  if (sTopBar.pill) {
-    lv_obj_set_style_bg_color(sTopBar.pill, sgThemeV3::card(), LV_PART_MAIN);
-    lv_obj_set_style_border_color(sTopBar.pill, sgThemeV3::accent(), LV_PART_MAIN);
-  }
-  if (sTopBar.pillLabel) sgThemeV3::setTextColor(sTopBar.pillLabel, sgThemeV3::accent());
   for (int i = 0; i < P4_ROWS; ++i) {
     if (sRow[i].cont) {
       lv_obj_set_style_bg_opa(sRow[i].cont, LV_OPA_COVER, LV_PART_MAIN);
@@ -2058,9 +2333,6 @@ inline void build(lv_obj_t *root) {
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 
   // Opaque root surface only - no bitmap backdrop (assets removed to save flash).
-  // Compact 92px pill leaves clean space (x=116..150) for EDIT badge without overlap
-  sgThemeV3::buildTopBar(root, "SETTINGS", sTopBar, 92);
-  p4MakeBar(sTopBar.bar);
 
   for (int i = 0; i < P4_ROWS; ++i) {
     const int col = i & 1;
@@ -2098,7 +2370,7 @@ inline void build(lv_obj_t *root) {
 
   sEditBadge = lv_obj_create(root);
   lv_obj_clear_flag(sEditBadge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_pos(sEditBadge, 108, 3);
+  lv_obj_set_pos(sEditBadge, 108, 168);
   lv_obj_set_size(sEditBadge, 34, 14);
   lv_obj_set_style_bg_color(sEditBadge, sgThemeV3::red(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sEditBadge, LV_OPA_COVER, LV_PART_MAIN);
@@ -2154,8 +2426,6 @@ inline void update() {
     sgUiInvalidate();
     return;
   }
-  sgThemeV3::updateTopBar(sTopBar, "SETTINGS");
-
   p4RefreshActionLabels();
   for (int i = 0; i < 4; ++i) {
     if (sActionUntil[i] == 0) {
@@ -2558,16 +2828,6 @@ static lv_color_t p5Red()     { return sgThemeV3::red(); }
 static lv_color_t p5White()   { return sgThemeV3::text(); }
 
 // ---------------------------------------------------------------- widgets
-static lv_obj_t *sModel = nullptr;
-static lv_obj_t *sBleText = nullptr;
-static lv_obj_t *sGpsText = nullptr;
-static lv_obj_t *sEcuText = nullptr;
-static lv_obj_t *sBleDot = nullptr;
-static lv_obj_t *sGpsDot = nullptr;
-static lv_obj_t *sEcuDot = nullptr;
-static lv_obj_t *sBleBars[4] = {};
-static lv_obj_t *sGpsBars[4] = {};
-
 static lv_obj_t *sSpeed = nullptr;
 static lv_obj_t *sStatePill = nullptr;
 static lv_obj_t *sStateText = nullptr;
@@ -3095,73 +3355,8 @@ void backgroundTick() {
   }
 }
 
-// ---------------------------------------------------------------- top bar
-static lv_obj_t *p5BuildTopBar(lv_obj_t *root) {
-  // Slim transparent header: crimson "GPS DRAG" title, hairline at y=22,
-  // and the same BLE/GPS/ECU status row used by Pages 2-4 (x=154..314).
-  lv_obj_t *bar = sgThemeV3::v3Slot(root, 0, 0, 320, 22);
-  lv_obj_add_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-  sgThemeV3::rect(root, 0, 22, 320, 1, sgThemeV3::border(), LV_OPA_COVER, 0);
-  p5MakeBar(bar);
-
-  makeLabel(bar, "GPS DRAG", 6, 4, 160, p5Red(), &lv_font_montserrat_12);
-
-  sBleText = makeLabel(bar, "BLE", 154, 9, 22, p5Dim(), &lv_font_montserrat_10);
-  sBleDot = makeRect(bar, 174, 14, 6, 6, p5Red(), LV_OPA_COVER, 10000);
-  for (int i = 0; i < 4; ++i) {
-    const int h = 3 + i * 2;
-    sBleBars[i] = makeRect(bar, 182 + i * 5, 22 - h, 4, h, p5Dim(), LV_OPA_70, 0);
-  }
-
-  sGpsText = makeLabel(bar, "GPS", 206, 9, 22, p5Dim(), &lv_font_montserrat_10);
-  sGpsDot = makeRect(bar, 226, 14, 6, 6, p5Red(), LV_OPA_COVER, 10000);
-  for (int i = 0; i < 4; ++i) {
-    const int h = 3 + i * 2;
-    sGpsBars[i] = makeRect(bar, 234 + i * 5, 22 - h, 4, h, p5Dim(), LV_OPA_70, 0);
-  }
-
-  sEcuText = makeLabel(bar, "ECU", 258, 9, 24, p5Dim(), &lv_font_montserrat_10);
-  sEcuDot = makeRect(bar, 282, 14, 6, 6, p5Red(), LV_OPA_COVER, 10000);
-
-  // Page 5 has no model badge; the header is the crimson GPS DRAG title.
-  sModel = nullptr;
-  return bar;
-}
-
-static void p5UpdateTopBar() {
-  const bool bleOn = sgBtClientConnected;
-  const int bleLevel = (!bleOn || sgGauge.bleRssi == -127) ? 0
-      : (sgGauge.bleRssi <= -85 ? 1 : (sgGauge.bleRssi <= -75 ? 2
-      : (sgGauge.bleRssi <= -65 ? 3 : 4)));
-  const int gpsLevel = sgGauge.gpsSats >= 7 ? 4 : (sgGauge.gpsSats >= 5 ? 3
-      : (sgGauge.gpsSats >= 3 ? 2 : (sgGauge.gpsSats > 0 ? 1 : 0)));
-
-  setText(sModel, sgModelName[0] ? sgModelName : "SUN DIAG");
-  setTextColor(sBleText, bleOn ? p5Green() : p5Dim());
-  setTextColor(sGpsText, gpsLevel > 0 ? p5Green() : p5Dim());
-  setTextColor(sEcuText, sgGauge.ecuConnected ? p5Green() : p5Dim());
-  setBgColor(sBleDot, bleOn ? p5Green() : p5Red());
-  setBgColor(sGpsDot, gpsLevel > 0 ? p5Green() : p5Red());
-  setBgColor(sEcuDot, sgGauge.ecuConnected ? p5Green() : p5Red());
-
-  for (int i = 0; i < 4; ++i) {
-    setBgColor(sBleBars[i], i < bleLevel ? p5Green() : p5Dim());
-    lv_obj_set_style_bg_opa(sBleBars[i], i < bleLevel ? LV_OPA_COVER : LV_OPA_30,
-                            LV_PART_MAIN);
-    setBgColor(sGpsBars[i], i < gpsLevel ? p5Green() : p5Dim());
-    lv_obj_set_style_bg_opa(sGpsBars[i], i < gpsLevel ? LV_OPA_COVER : LV_OPA_30,
-                            LV_PART_MAIN);
-  }
-}
-
 // ---------------------------------------------------------------- build
 static void teardown() {
-  sModel = sBleText = sGpsText = sEcuText = nullptr;
-  sBleDot = sGpsDot = sEcuDot = nullptr;
-  for (int i = 0; i < 4; ++i) {
-    sBleBars[i] = nullptr;
-    sGpsBars[i] = nullptr;
-  }
   sSpeed = sStatePill = sStateText = sSatLabel = sPeakLabel = nullptr;
   sTopSpeed = sDelta = sDeltaTitle = sSnapshot = nullptr;
   sTime60 = sBest60 = sTime100 = sBest100 = nullptr;
@@ -3187,11 +3382,8 @@ void build(lv_obj_t *root) {
   // เปลี่ยน) ต้องคง run ที่กำลังวิ่งหรือรอบที่จบ DONE ไว้ให้แสดงและใช้ต่อ
   // การล้าง run ทำได้เฉพาะการ hold reset และการเริ่มรอบใหม่ (ARMED -> RUNNING)
 
-  lv_obj_t *p5bar = p5BuildTopBar(root);
-  p5MakeBar(p5bar);
-
-  // Left hero: live GPS speed (x=6..180, y=26..106)
-  lv_obj_t *left = makeCard(root, 6, 26, 174, 80, p5Red());
+  // Left hero: live GPS speed (x=6..180, y=4..84)
+  lv_obj_t *left = makeCard(root, 6, 4, 174, 80, p5Red());
   makeLabel(left, "LIVE GPS SPEED", 6, 0, 120, p5Dim(), &lv_font_montserrat_10);
   sSatLabel = makeLabel(left, "[0 SAT]", 140, 0, 36, p5Dim(), &lv_font_montserrat_10,
                         LV_TEXT_ALIGN_RIGHT);
@@ -3206,7 +3398,7 @@ void build(lv_obj_t *root) {
                          &lv_font_montserrat_10, LV_TEXT_ALIGN_RIGHT);
 
   // Right hero: top speed + delta (201m) + ECU snapshot (x=186..314, y=26..106)
-  lv_obj_t *right = makeCard(root, 186, 26, 128, 80, p5Red());
+  lv_obj_t *right = makeCard(root, 186, 4, 128, 80, p5Red());
   makeLabel(right, "TOP SPEED (NVS)", 4, 2, 120, p5Dim(), &lv_font_montserrat_10);
   sDeltaTitle = makeLabel(right, "DELTA (201M)", 4, 16, 120, p5Dim(),
                           &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
@@ -3217,8 +3409,8 @@ void build(lv_obj_t *root) {
   sSnapshot = makeLabel(right, "@-- RPM | AFR --", 4, 64, 120, p5Dim(),
                         &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
 
-  // Middle: 0-60, 0-100, 201m, trap speed (y=110..194, four 74-wide cards)
-  lv_obj_t *card60 = makeCard(root, 6, 110, 74, 84, p5Red());
+  // Middle: 0-60, 0-100, 201m, trap speed (y=88..172, four 74-wide cards)
+  lv_obj_t *card60 = makeCard(root, 6, 88, 74, 84, p5Red());
   makeLabel(card60, "0-60 KM/H", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
   sTime60 = makeLabel(card60, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
@@ -3226,7 +3418,7 @@ void build(lv_obj_t *root) {
   sBest60 = makeLabel(card60, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
                       LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *card100 = makeCard(root, 84, 110, 74, 84, p5Red());
+  lv_obj_t *card100 = makeCard(root, 84, 88, 74, 84, p5Red());
   makeLabel(card100, "0-100 KM/H", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
   sTime100 = makeLabel(card100, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
@@ -3234,7 +3426,7 @@ void build(lv_obj_t *root) {
   sBest100 = makeLabel(card100, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
                        LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *card201 = makeCard(root, 162, 110, 74, 84, p5Red());
+  lv_obj_t *card201 = makeCard(root, 162, 88, 74, 84, p5Red());
   makeLabel(card201, "201M (1/8)", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
   sTime201 = makeLabel(card201, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
@@ -3242,7 +3434,7 @@ void build(lv_obj_t *root) {
   sBest201 = makeLabel(card201, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
                        LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *cardTrap = makeCard(root, 240, 110, 74, 84, p5Red());
+  lv_obj_t *cardTrap = makeCard(root, 240, 88, 74, 84, p5Red());
   makeLabel(cardTrap, "TRAP SPD", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
   sTrapSpeed = makeLabel(cardTrap, "--", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
@@ -3250,15 +3442,15 @@ void build(lv_obj_t *root) {
   sBestTrap = makeLabel(cardTrap, "BEST --", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
                         LV_TEXT_ALIGN_CENTER);
 
-  // Footer strip (y=211..229)
-  lv_obj_t *footer = makeRect(root, 4, 211, 312, 18, p5Surface(), LV_OPA_COVER, 3);
+  // Footer strip (y=189..207)
+  lv_obj_t *footer = makeRect(root, 4, 189, 312, 18, p5Surface(), LV_OPA_COVER, 3);
   p5MakeCard(footer, p5Surface());
   lv_obj_set_style_border_width(footer, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(footer, sgThemeV3::border(), LV_PART_MAIN);
   lv_obj_set_style_border_opa(footer, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_t *footerRule = makeRect(root, 4, 211, 312, 1, p5Red(), LV_OPA_20, 0);
+  lv_obj_t *footerRule = makeRect(root, 4, 189, 312, 1, p5Red(), LV_OPA_20, 0);
   makeLabel(root, "IO35: TAP=NEXT | HOLD=RESET | 2xHOLD=CLR NVS",
-            4, 215, 312, p5Dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
+            4, 193, 312, p5Dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
 
   lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(root, sgPage5SwipeHandler, LV_EVENT_GESTURE, NULL);
@@ -3280,9 +3472,6 @@ void update(uint32_t now) {
   const bool stoppedNow = sgGauge.speedKmh <= 1;
   const bool runActive = (sState == RUNNING && sTimingStarted);
   char text[48];
-
-  if (styleDue) p5UpdateTopBar();
-  else setText(sModel, sgModelName[0] ? sgModelName : "SUN DIAG");
 
   if (gpsOk) {
     snprintf(text, sizeof(text), "%.0f", (float)sgGauge.speedKmh);
