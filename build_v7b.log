@@ -1,0 +1,125 @@
+********************************************************************************
+Obsolete PIO Core v6.2.0 is used (previous was 6.2.1)
+Please remove multiple PIO Cores from a system:
+https://docs.platformio.org/en/latest/core/installation/troubleshooting.html
+********************************************************************************
+Warning! Ignore unknown configuration option `include_dirs` in section [env:esp32dev]
+Warning! Ignore unknown configuration option `build_src_dirs` in section [env:esp32dev]
+Processing esp32dev (platform: espressif32; board: esp32dev; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32dev.html
+PLATFORM: Espressif 32 (61.4.0) > Espressif ESP32 Dev Module
+HARDWARE: ESP32 240MHz, 320KB RAM, 4MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-prog, esp-prog-2, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - contrib-piohome @ 3.4.4 
+ - framework-arduinoespressif32 @ 4.0.0 
+ - framework-arduinoespressif32-libs @ 6.1.1+sha.051e4c4eb20 
+ - tool-esptoolpy @ 5.6.0 
+ - tool-xtensa-esp-elf-gdb @ 17.1.0+20260402 
+ - toolchain-xtensa-esp-elf @ 15.2.0+20251204
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ deep+, Compatibility ~ soft
+Library Manager: Installing Network
+Warning! Could not find the package with 'Network' requirements
+Found 50 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- lvgl @ 8.4.0
+|-- TFT_eSPI @ 2.5.43
+|-- NimBLE-Arduino @ 2.6.0
+|-- Preferences @ 4.0.0
+|-- WiFi @ 4.0.0
+|-- WebServer @ 4.0.0
+|-- Update @ 4.0.0
+|-- XPT2046_Touchscreen @ 1.4.0+sha.f956c5d
+|-- SPI @ 4.0.0
+Building in release mode
+Compiling .pio/build/esp32dev/src/main.cpp.o
+In file included from .pio/libdeps/esp32dev/TFT_eSPI/User_Setup_Select.h:203,
+                 from .pio/libdeps/esp32dev/TFT_eSPI/TFT_eSPI.h:69,
+                 from ./src/00_SG_Config.h:35,
+                 from src/main.cpp:32:
+.pio/libdeps/esp32dev/TFT_eSPI/TFT_Drivers/ILI9341_Defines.h:5:11: warning: 'TFT_WIDTH' redefined
+    5 |   #define TFT_WIDTH  240
+      |           ^~~~~~~~~
+<command-line>: note: this is the location of the previous definition
+.pio/libdeps/esp32dev/TFT_eSPI/TFT_Drivers/ILI9341_Defines.h:6:11: warning: 'TFT_HEIGHT' redefined
+    6 |   #define TFT_HEIGHT 320
+      |           ^~~~~~~~~~
+<command-line>: note: this is the location of the previous definition
+.pio/libdeps/esp32dev/TFT_eSPI/TFT_eSPI.h:973:8: warning: #warning >>>>------>> TOUCH_CS pin not defined, TFT_eSPI touch functions will not be available! [-Wcpp]
+  973 |       #warning >>>>------>> TOUCH_CS pin not defined, TFT_eSPI touch functions will not be available!
+      |        ^~~~~~~
+In file included from .pio/libdeps/esp32dev/lvgl/src/hal/lv_hal.h:17,
+                 from .pio/libdeps/esp32dev/lvgl/lvgl.h:33,
+                 from ./src/00_SG_Config.h:40:
+.pio/libdeps/esp32dev/lvgl/src/hal/lv_hal_indev.h:37:9: warning: 'LV_INDEV_DEF_LONG_PRESS_TIME' redefined
+   37 | #define LV_INDEV_DEF_LONG_PRESS_TIME      400
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from ./src/00_SG_Config.h:39:
+./src/lv_conf.h:24:9: note: this is the location of the previous definition
+   24 | #define LV_INDEV_DEF_LONG_PRESS_TIME 800
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from src/main.cpp:43:
+./src/26_SG_UX_Adjustments.h:8:9: warning: 'SG_ECU_RESTART_REQUIRED_MS' redefined
+    8 | #define SG_ECU_RESTART_REQUIRED_MS   60000UL
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from ./src/09_SG_Input.h:4,
+                 from src/main.cpp:35:
+./src/06_SG_Engine.h:31:9: note: this is the location of the previous definition
+   31 | #define SG_ECU_RESTART_REQUIRED_MS 30000UL
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/09_SG_Input.h: In function 'void sgButtonEdgeIsr()':
+./src/09_SG_Input.h:180:7: warning: '++' expression of 'volatile'-qualified type is deprecated [-Wvolatile]
+  180 |       sgBtnEdgeOverflowCount++;
+      |       ^~~~~~~~~~~~~~~~~~~~~~
+In file included from src/main.cpp:44:
+./src/07_SG_UI.h: In function 'void sgLvFlush(lv_disp_drv_t*, const lv_area_t*, lv_color_t*)':
+./src/07_SG_UI.h:59:3: warning: '++' expression of 'volatile'-qualified type is deprecated [-Wvolatile]
+   59 |   sgScreenCaptureFrameId++;
+      |   ^~~~~~~~~~~~~~~~~~~~~~
+In file included from src/main.cpp:47:
+./src/10_SG_OTA.h: In function 'void otaResetButtonState()':
+./src/10_SG_OTA.h:105:33: warning: using value of assignment with 'volatile'-qualified left operand is deprecated [-Wvolatile]
+  105 |   sgBtnEdgeHead = sgBtnEdgeTail = 0;
+      |                   ~~~~~~~~~~~~~~^~~
+Linking .pio/build/esp32dev/firmware.elf
+                            Memory Type Usage Summary                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │      1165820 │          │                │               │
+│    .text            │      1165820 │          │                │               │
+│ Flash Data          │       450316 │          │                │               │
+│    .rodata          │       445636 │          │                │               │
+│    .eh_frame        │         4424 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ IRAM                │       110307 │    84.16 │          20765 │        131072 │
+│    .text            │       109279 │    83.37 │                │               │
+│    .vectors         │         1028 │     0.78 │                │               │
+│ DRAM                │        81984 │    65.81 │          42596 │        124580 │
+│    .bss             │        55008 │    44.15 │                │               │
+│    .data            │        26976 │    21.65 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 1753419 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+Retrieving maximum program size .pio/build/esp32dev/firmware.elf
+Checking size .pio/build/esp32dev/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [===       ]  25.0% (used 81984 bytes from 327680 bytes)
+Flash: [========= ]  86.1% (used 1748739 bytes from 2031616 bytes)
+Building .pio/build/esp32dev/firmware.bin
+esptool v5.6.0
+Creating ESP32 image...
+Merged 3 ELF sections.
+Successfully created ESP32 image.
+Creating binary "firmware.factory.bin" with:
+    Offset   | File
+ -  0x1000   | bootloader.bin
+ -  0x8000   | partitions.bin
+ -  0xe000   | boot_app0.bin
+ -  0x10000  | firmware.bin
+Successfully created combined binary image.
+======================== [SUCCESS] Took 128.19 seconds ========================
