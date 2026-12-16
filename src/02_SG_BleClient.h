@@ -660,6 +660,10 @@ void sgBleDisconnect() {
   sgGauge.ecuConnected = false;
   sgConnectionHealth = SG_HEALTH_LOST;
   sgLastGoodFrameMs = 0;
+  // ตัด frame กลางแพ็กเก็ตทิ้ง เพื่อไม่ให้ขยะจากครั้งก่อนปนผลรางวันถัดไป
+  sgBle::lineLen = 0;
+  sgBle::discardLine = false;
+  sgBle::lineBuf[0] = '\0';
 }
 
 bool sgBleIsConnected() {

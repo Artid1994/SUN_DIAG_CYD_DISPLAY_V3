@@ -145,7 +145,7 @@ int8_t sgLvLastPage = -1;
 static void sgLvFlush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *colorP) {
   const uint32_t w = (uint32_t)(area->x2 - area->x1 + 1);
   const uint32_t h = (uint32_t)(area->y2 - area->y1 + 1);
-  sgScreenCaptureFrameId++;
+  sgScreenCaptureFrameId = sgScreenCaptureFrameId + 1U;
   tft.startWrite();
   tft.setAddrWindow(area->x1, area->y1, w, h);
   tft.pushColors((uint16_t *)&colorP->full, w * h, true);
@@ -281,15 +281,6 @@ static int32_t sgLvLastPage2Value[18] = {
 // at the same 0.1 s / 1 s resolution, but snprintf is skipped between display changes.
 static uint32_t sgLvLastHoldFormatKey = UINT32_MAX;
 static char sgLvCachedHoldText[64] = {0};
-// BETA77: cache System Info values after formatting. This page is diagnostic-only,
-// so the visible values and update cadence stay unchanged while repeated snprintf
-// work is skipped when counters/quality/health have not changed.
-static int16_t sgLvLastSystemHealth = INT16_MIN;
-static int16_t sgLvLastSystemQuality = INT16_MIN;
-static uint32_t sgLvLastSystemRxOk = UINT32_MAX;
-static uint32_t sgLvLastSystemTimeout = UINT32_MAX;
-static uint32_t sgLvLastSystemChecksum = UINT32_MAX;
-static uint32_t sgLvLastSystemReconnect = UINT32_MAX;
 
 static int32_t sgLvQuantizeSigned(float value, float scale) {
   const float scaled = value * scale;
@@ -725,11 +716,6 @@ static void sgLvBuildFeedbackLayer(lv_obj_t *root, SgLvFeedbackLayout layout) {
   lv_obj_add_flag(sgLvNotice, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void sgLvBuildFooter(lv_obj_t *root) {
-  sgLvBuildFeedbackLayer(root, SG_LV_FEEDBACK_FOOTER);
-}
-
-
 static void sgLvBuildGaugeOverlayNoFooter(lv_obj_t *root) {
   sgLvBuildFeedbackLayer(root, SG_LV_FEEDBACK_GAUGE_STRIP);
 }
@@ -1077,20 +1063,6 @@ static lv_color_t sgLvRpmColorForZone(int8_t zone) {
                                 : lv_color_hex(0x39FF57));
 }
 
-static void sgLvBuildNeoBackdrop(lv_obj_t *root) {
-  // ลายพื้นหลังนิ่ง สร้างครั้งเดียว ไม่อัปเดตทุกเฟรม
-  // ลดความสว่างลงเพื่อให้ RPM/AFR เด่นกว่ากรอบ HUD
-  const lv_color_t rail = sgDayThemeActive ? lv_color_hex(0x536878) : lv_color_hex(0x123B55);
-  const lv_color_t glow = sgDayThemeActive ? lv_color_hex(0x008DB5) : lv_color_hex(0x0E8BB8);
-  const lv_color_t shadow = sgDayThemeActive ? lv_color_hex(0x9FB3BD) : lv_color_hex(0x061723);
-  sgLvHudRect(root, 0, 24, 320, 1, rail, LV_OPA_20);
-  sgLvHudRect(root, 0, 185, 320, 1, rail, LV_OPA_20);
-  sgLvHudRect(root, 0, 25, 72, 1, shadow, LV_OPA_30);
-  sgLvHudRect(root, 248, 25, 72, 1, shadow, LV_OPA_30);
-  sgLvHudRect(root, 3, 236, 36, 2, glow, LV_OPA_50, 1);
-  sgLvHudRect(root, 281, 236, 36, 2, glow, LV_OPA_50, 1);
-}
-
 // LVGL-only renderer: ห้ามกลับไปใช้ TFT_eSPI วาด UI โดยตรง ยกเว้น flush driver
 static void sgLvBuildGauge(lv_obj_t *root) {
 #if SG_UI_V2_PAGE1
@@ -1280,83 +1252,6 @@ static void sgLvBuildDtc(lv_obj_t *root) {
   sgLvDtcLines[5]=sgLvLabel(root,"",8,211,SG_LV_CYAN,sgLvUiFont()); lv_obj_set_width(sgLvDtcLines[5],304); lv_obj_set_style_text_align(sgLvDtcLines[5],LV_TEXT_ALIGN_CENTER,LV_PART_MAIN);
 }
 
-
-static void sgLvBuildSystem(lv_obj_t *root) {
-  sgLvLastSystemHealth = INT16_MIN;
-  sgLvLastSystemQuality = INT16_MIN;
-  sgLvLastSystemRxOk = UINT32_MAX;
-  sgLvLastSystemTimeout = UINT32_MAX;
-  sgLvLastSystemChecksum = UINT32_MAX;
-  sgLvLastSystemReconnect = UINT32_MAX;
-  sgLvBuildHeader(root);
-  sgLvBuildFooter(root);
-  lv_obj_t *title = sgLvLabel(root, "SYSTEM INFO", 8, 24, SG_LV_YELLOW, &lv_font_montserrat_14);
-  lv_obj_set_width(title, 160);
-  sgLvSystemHealth = sgLvLabel(root, "HEALTH --%", 164, 24, SG_LV_GREEN, &lv_font_montserrat_14);
-  lv_obj_set_width(sgLvSystemHealth, 148);
-  lv_obj_set_style_text_align(sgLvSystemHealth, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-
-  static const char *names[8] = {
-    "FIRMWARE", "ECU ID", "MODEL", "K-LINE QUALITY",
-    "RX OK", "TIMEOUT", "CHECKSUM ERR", "RECONNECT"
-  };
-  for (int i = 0; i < 8; ++i) {
-    const int y = 45 + i * 20;
-    lv_obj_t *p = sgLvPanel(root, 8, y, 304, 18);
-    lv_obj_set_style_bg_opa(p, LV_OPA_20, LV_PART_MAIN);
-    lv_obj_set_style_border_opa(p, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_t *n = sgLvLabel(p, names[i], 5, 1, SG_LV_DIM, &lv_font_montserrat_14);
-    lv_obj_set_width(n, 120);
-    sgLvSystemLines[i] = sgLvLabel(p, "--", 126, 1, (i == 3 ? SG_LV_GREEN : SG_LV_WHITE), &lv_font_montserrat_14);
-    lv_obj_set_width(sgLvSystemLines[i], 170);
-    lv_obj_set_style_text_align(sgLvSystemLines[i], LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-  }
-}
-
-static void sgLvUpdateSystem() {
-  char b[48];
-  const int16_t health = (int16_t)sgVehicleHealthScore;
-  if (health != sgLvLastSystemHealth) {
-    sgLvLastSystemHealth = health;
-    snprintf(b, sizeof(b), "HEALTH %u%%", (unsigned)sgVehicleHealthScore);
-    sgLvSetText(sgLvSystemHealth, b);
-    sgLvSetTextColorIfChanged(sgLvSystemHealth,
-      sgVehicleHealthScore < 60 ? SG_LV_RED :
-      (sgVehicleHealthScore < 85 ? SG_LV_ORANGE : SG_LV_GREEN));
-  }
-
-  // These strings already use sgLvSetText(), which suppresses duplicate LVGL writes.
-  sgLvSetText(sgLvSystemLines[0], SG_FIRMWARE_VERSION);
-  sgLvSetText(sgLvSystemLines[1], sgEcuIdHex[0] ? sgEcuIdHex : "--");
-  sgLvSetText(sgLvSystemLines[2], sgModelName[0] ? sgModelName : "--");
-
-  const int16_t quality = (int16_t)sgV330QualityPercent();
-  if (quality != sgLvLastSystemQuality) {
-    sgLvLastSystemQuality = quality;
-    snprintf(b, sizeof(b), "%u%%", (unsigned)quality);
-    sgLvSetText(sgLvSystemLines[3], b);
-  }
-  if (sgRxOkCount != sgLvLastSystemRxOk) {
-    sgLvLastSystemRxOk = sgRxOkCount;
-    snprintf(b, sizeof(b), "%lu", (unsigned long)sgRxOkCount);
-    sgLvSetText(sgLvSystemLines[4], b);
-  }
-  if (sgRxTimeoutCount != sgLvLastSystemTimeout) {
-    sgLvLastSystemTimeout = sgRxTimeoutCount;
-    snprintf(b, sizeof(b), "%lu", (unsigned long)sgRxTimeoutCount);
-    sgLvSetText(sgLvSystemLines[5], b);
-  }
-  if (sgChecksumErrorCount != sgLvLastSystemChecksum) {
-    sgLvLastSystemChecksum = sgChecksumErrorCount;
-    snprintf(b, sizeof(b), "%lu", (unsigned long)sgChecksumErrorCount);
-    sgLvSetText(sgLvSystemLines[6], b);
-  }
-  if (sgReconnectCount != sgLvLastSystemReconnect) {
-    sgLvLastSystemReconnect = sgReconnectCount;
-    snprintf(b, sizeof(b), "%lu", (unsigned long)sgReconnectCount);
-    sgLvSetText(sgLvSystemLines[7], b);
-  }
-}
 
 static void sgLvBuildSetting(lv_obj_t *root) {
 #if SG_UI_V2_PAGE4

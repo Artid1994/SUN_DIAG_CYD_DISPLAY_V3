@@ -38,6 +38,7 @@ extern const lv_font_t sg_font_thai_14;
 extern bool sPage4EditMode;
 
 void sgUiShowNoticeText(SgTextId id, uint16_t durationMs);
+void sgUiShowNotice(const char *text, uint16_t durationMs);
 void sgSetPage(SgPage page);
 void sgSettingsSaveLanguage();
 void sgSettingsSavePageLock();
@@ -390,6 +391,14 @@ inline void sgSmartHealthBannerUpdate() {
 }
 
 inline void sgRequestPage(SgPage page) {
+  // PAGE LOCK: swipe/save-exit ไม่ต้องตั้ง sgPendingPage ถ้าเปลี่ยนหน้าจริง
+  if (sgPageLockEnabled && page != sgPage) {
+    sgUiShowNotice(sgLanguageThai()
+                     ? "หน้าล็อก - กดค้าง 2 วิ เพื่อปลด"
+                     : "PAGE LOCKED - HOLD 2s TO UNLOCK",
+                   1400);
+    return;
+  }
   const uint32_t now = millis();
   if (now - sgLastSwipeMs < 350UL) return;
   sgLastSwipeMs = now;
@@ -778,23 +787,24 @@ inline void update(uint32_t now) {
                             ? sgGaugeSettings.afrLeanAlertThres : 15.5f;
   const float afrRich = sgGaugeSettings.afrRichAlertThres > 0.0f
                             ? sgGaugeSettings.afrRichAlertThres : 11.5f;
-  if (sgGauge.afr > 0.1f) {
-    snprintf(buf, sizeof(buf), "%.1f", sgGauge.afr);
+  const float afrDisplay = (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
+  if (afrDisplay > 0.1f) {
+    snprintf(buf, sizeof(buf), "%.1f", afrDisplay);
     lv_color_t c = sgThemeV3::green();
-    if (sgGauge.afr < afrRich) c = sgThemeV3::amber();
-    else if (sgGauge.afr > afrLean) c = sgThemeV3::red();
+    if (afrDisplay < afrRich) c = sgThemeV3::amber();
+    else if (afrDisplay > afrLean) c = sgThemeV3::red();
     sgThemeV3::setText(sAfrValue, buf);
     sgThemeV3::setTextColor(sAfrValue, c);
-    const char *st = (sgGauge.afr < afrRich) ? "RICH"
-                    : ((sgGauge.afr > afrLean) ? "LEAN" : "OK");
+    const char *st = (afrDisplay < afrRich) ? "RICH"
+                    : ((afrDisplay > afrLean) ? "LEAN" : "OK");
     lv_obj_set_style_bg_color(sAfrPill, c, LV_PART_MAIN);
     sgThemeV3::setText(sAfrStatus, st);
     sgThemeV3::setTextColor(sAfrStatus, sgThemeV3::bg());
     lv_obj_set_style_bg_color(
-        sAfrAccent, (sgGauge.afr < afrRich || sgGauge.afr > afrLean) ? c
+        sAfrAccent, (afrDisplay < afrRich || afrDisplay > afrLean) ? c
                                                                     : sgThemeV3::border(),
         LV_PART_MAIN);
-    lv_bar_set_value(sAfrBar, (int32_t)(100.0f + (sgGauge.afr - 10.0f) * 8.0f),
+    lv_bar_set_value(sAfrBar, (int32_t)(100.0f + (afrDisplay - 10.0f) * 8.0f),
                      LV_ANIM_OFF);
   } else {
     sgThemeV3::setText(sAfrValue, "--.-");
@@ -1075,6 +1085,7 @@ inline void update() {
                        ? sgGaugeSettings.afrLeanAlertThres : 15.5f;
   const float afrRich = (sgGaugeSettings.afrRichAlertThres > 0.0f)
                        ? sgGaugeSettings.afrRichAlertThres : 11.5f;
+  const float afrDisplay = (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
   const bool gpsLive = sgBtClientConnected && sgGauge.gpsSats >= 3;
 
   /* Full-precision formats; boxes come from P2_VAL_X/W/FONT above. */
@@ -1095,7 +1106,7 @@ inline void update() {
   snprintf(b[10], sizeof(b[10]), "%.1fV",   (double)sgGauge.batteryV);
   snprintf(b[11], sizeof(b[11]), "%.2fM",   (double)sgGauge.injectorMs);
   snprintf(b[12], sizeof(b[12]), "%+.1fD",  (double)sgGauge.ignitionDeg);
-  snprintf(b[13], sizeof(b[13]), "%.1f",    (double)sgGauge.afr);
+  snprintf(b[13], sizeof(b[13]), "%.1f",    (double)afrDisplay);
   snprintf(b[14], sizeof(b[14]), "%.2fV",   (double)sgGauge.o2Volt);
   snprintf(b[15], sizeof(b[15]), "%+.1f%%", (double)sgGauge.stftPct);
   snprintf(b[16], sizeof(b[16]), "%+.1f%%", (double)sgGauge.ltftPct);
@@ -1143,14 +1154,14 @@ inline void update() {
 
   /* AFR: far outside the lean/rich limits = critical, just outside = warning,
    * inside = normal. (The old mapping painted in-range AFR as alert.) */
-  if (sgGauge.afr > afrLean + 1.0f || sgGauge.afr < afrRich - 1.0f) {
+  if (afrDisplay > afrLean + 1.0f || afrDisplay < afrRich - 1.0f) {
     color[13] = sgThemeV3::red();   state[13] = P2_CRIT;
-  } else if (sgGauge.afr > afrLean - 1.0f || sgGauge.afr < afrRich + 1.0f) {
+  } else if (afrDisplay > afrLean - 1.0f || afrDisplay < afrRich + 1.0f) {
     color[13] = sgThemeV3::amber(); state[13] = P2_WARN;
   } else {
     color[13] = sgThemeV3::text();  state[13] = P2_NORMAL;
   }
-  if (sgGauge.afr <= 0.1f) {
+  if (afrDisplay <= 0.1f) {
     color[13] = sgThemeV3::dim();
     state[13] = P2_DIM;
   }

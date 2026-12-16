@@ -102,7 +102,8 @@ static void otaResetUiPointers() {
 // Drop button edges/flags queued while OTA mode was active so a stale
 // press/release cannot fire a page action after the exit/reboot.
 static void otaResetButtonState() {
-  sgBtnEdgeHead = sgBtnEdgeTail = 0;
+  sgBtnEdgeHead = 0;
+  sgBtnEdgeTail = 0;
   sgBtnPressed = false;
   sgBtnLongFired = false;
   sgButtonIsHeld = false;

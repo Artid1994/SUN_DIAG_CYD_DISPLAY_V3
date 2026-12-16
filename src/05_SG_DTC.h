@@ -59,6 +59,13 @@ inline void sgDtcBusyWatchdog() {
 
   sgDtc.busy = false;
   sDtcBusySinceMs = 0;
+  sgDtc.readOk = false;
+  sgDtc.count = 0;
+  sgDtc.currentCount = 0;
+  sgDtc.pastCount = 0;
+  for (uint8_t i = 0; i < sizeof(sgDtc.lines) / sizeof(sgDtc.lines[0]); ++i) {
+    sgDtc.lines[i][0] = '\0';
+  }
   strncpy(sgDtc.status, "DTC TIMEOUT", sizeof(sgDtc.status) - 1);
   sgDtc.status[sizeof(sgDtc.status) - 1] = 0;
   sgUiInvalidate();

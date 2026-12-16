@@ -5,6 +5,7 @@
   ไฟล์นี้ไม่แตะ ECU Command, K-Line, Decode, Offset, Formula หรือ DTC Command
 */
 
+#undef SG_ECU_RESTART_REQUIRED_MS
 #define SG_ECU_RESTART_REQUIRED_MS   60000UL
 #define SG_BT_BOOT_WINDOW_ONLY_MS    30000UL
 #define SG_UI_NO_BOTTOM_BOX_P234     1

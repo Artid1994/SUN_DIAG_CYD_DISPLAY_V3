@@ -82,6 +82,15 @@ static void sgSmartHealthTask() {
   int16_t nextValue10 = 0;
   uint8_t score = 100;
 
+  // ค่าที่ใช้เตือนต้องมาจาก settings ไม่ใช่ macro คงที่; fall-back เมื่อค่าไม่ valid
+  const int16_t ectAlert = (sgGaugeSettings.ectAlertTempC > 0)
+                              ? (int16_t)sgGaugeSettings.ectAlertTempC : 105;
+  const float afrLean = (sgGaugeSettings.afrLeanAlertThres > 0.0f)
+                             ? sgGaugeSettings.afrLeanAlertThres : 15.5f;
+  const float afrRich = (sgGaugeSettings.afrRichAlertThres > 0.0f)
+                             ? sgGaugeSettings.afrRichAlertThres : 11.5f;
+  const float afrDisplay = (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
+
   if (!sgGauge.ecuConnected) {
     score = 0;
   } else {
@@ -112,7 +121,7 @@ static void sgSmartHealthTask() {
       }
     }
 
-    if (coolantC >= SG_ECT_ALERT_TEMP_C) {
+    if (coolantC >= ectAlert) {
       nextType = SG_WARN_TEMP_DANGER; nextSeverity = SG_SMART_DANGER;
       nextValue10 = (int16_t)(coolantC * 10);
       score = (score > 40U) ? (uint8_t)(score - 40U) : 0U;
@@ -125,17 +134,17 @@ static void sgSmartHealthTask() {
     }
 
     // AFR เตือนเมื่อมีเฟรม Aux จริงและเครื่องทำงาน เพื่อลด false warning ตอนยังไม่พร้อม
-    if (sgGauge.t20Ok && sgGauge.rpm >= 1000U && sgGauge.afr > 0.1f) {
-      if (sgGauge.afr >= SG_AFR_LEAN_ALERT_THRES) {
+    if (sgGauge.t20Ok && sgGauge.rpm >= 1000U && afrDisplay > 0.1f) {
+      if (afrDisplay >= afrLean) {
         if (nextSeverity < SG_SMART_WARNING) {
           nextType = SG_WARN_AFR_LEAN; nextSeverity = SG_SMART_WARNING;
-          nextValue10 = (int16_t)(sgGauge.afr * 10.0f);
+          nextValue10 = (int16_t)(afrDisplay * 10.0f);
         }
         score = (score > 15U) ? (uint8_t)(score - 15U) : 0U;
-      } else if (sgGauge.afr <= SG_AFR_RICH_ALERT_THRES) {
+      } else if (afrDisplay <= afrRich) {
         if (nextSeverity < SG_SMART_WARNING) {
           nextType = SG_WARN_AFR_RICH; nextSeverity = SG_SMART_WARNING;
-          nextValue10 = (int16_t)(sgGauge.afr * 10.0f);
+          nextValue10 = (int16_t)(afrDisplay * 10.0f);
         }
         score = (score > 15U) ? (uint8_t)(score - 15U) : 0U;
       }

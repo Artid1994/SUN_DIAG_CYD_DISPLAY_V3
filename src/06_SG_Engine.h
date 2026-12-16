@@ -38,15 +38,6 @@ void sgUpdateConnectionHealth();             // อัพเดตสถาน�
 
 // sgUiInvalidate() ถูก implement ใน 07_SG_UI.h เพื่อ rebuild หน้าปัจจุบันทันที
 
-// Task สำหรับ DTC startup (BLE: ไม่ทำอะไร)
-static void sgStartupDtcTask() {
-}
-
-// ตรวจสอบ connection timeout (BLE: ไม่ทำอะไร)
-static bool sgConnectionStopIfTimeout(uint32_t now) {
-  return false;
-}
-
 // อัพเดต connection health จากความสดของแพ็กเก็ต BLE
 void sgUpdateConnectionHealth() {
   if (!sgBtClientConnected || !sgGauge.ecuConnected ||

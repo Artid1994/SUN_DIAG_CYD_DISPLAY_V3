@@ -96,6 +96,14 @@ void sgSettingsLoad() {
   sgLastPageSavePending = false;
   sgLastPageSaveDueMs = 0;
   sgSanitizeGaugeSettingsDefaults();
+  // PAGE LOCK: ตอน boot เริ่มบน Gauge เสมอ เพื่อไม่ให้ตกอยู่ในหน้าที่ล็อกอยู่แล้ว
+  if (sgPageLockEnabled) {
+    sgPage = SG_PAGE_GAUGE;
+    sgLastPageSaved = sgPage;
+    sgLastPagePending = sgPage;
+    sgLastPageSavePending = false;
+    sgLastPageSaveDueMs = 0;
+  }
   sgPrefs.end();
 }
 
@@ -241,6 +249,9 @@ bool sgFactoryResetAllSettings() {
   sgPageLockEnabled = false;
   sgAppAuthTrusted = false;
   sgBtMonitorEnabled = false;
+  sgGaugeSettings.ectAlertTempC = 105;
+  sgGaugeSettings.afrLeanAlertThres = 15.5f;
+  sgGaugeSettings.afrRichAlertThres = 11.5f;
   sgLastPageSavePending = false;
   sgLastPageSaved = SG_PAGE_GAUGE;
   sgLastPagePending = SG_PAGE_GAUGE;

@@ -177,7 +177,7 @@ void IRAM_ATTR sgButtonEdgeIsr() {
       sgBtnEdgeHead = nextHead;
     } else {
       // คิวเต็ม: ทิ้งขอบล่าสุดอย่างปลอดภัย ห้ามคำนวณระยะกดจากข้อมูลไม่ครบ
-      sgBtnEdgeOverflowCount++;
+      sgBtnEdgeOverflowCount = (uint16_t)(sgBtnEdgeOverflowCount + 1U);
     }
   }
   portEXIT_CRITICAL_ISR(&sgBtnMux);
@@ -201,8 +201,23 @@ inline void onHold2s() { onLongPress(); }
 }
 #endif
 
+static bool sgPageLockBypass = false;
+
+static void sgNotifyPageLocked() {
+  sgUiShowNotice(sgLanguageThai()
+                   ? "หน้าล็อก - กดค้าง 2 วิ เพื่อปลด"
+                   : "PAGE LOCKED - HOLD 2s TO UNLOCK",
+                 1400);
+  sgUiInvalidate();
+}
+
 void sgSetPage(SgPage page) {
   if (sgPage == page) return;
+
+  if (sgPageLockEnabled && page != sgPage && !sgPageLockBypass) {
+    sgNotifyPageLocked();
+    return;
+  }
 
   const SgPage oldPage = sgPage;
   if (oldPage == SG_PAGE_SETTING || page == SG_PAGE_SETTING) {
@@ -235,6 +250,13 @@ void sgSetPage(SgPage page) {
   sgUiInvalidate();
 }
 
+// ตอนตัดสินใจ/รีเซ็ตโรงงานเอง ให้ผ่าน gate ของ PAGE LOCK ได้
+static void sgSetPageUnlocked(SgPage page) {
+  sgPageLockBypass = true;
+  sgSetPage(page);
+  sgPageLockBypass = false;
+}
+
 void sgInitButton() {
   // GPIO35 เป็นขา Input-only และไม่มี internal pull-up/pull-down
   // ใช้เอาต์พุตดิจิทัลของ TTP223 ขับสัญญาณโดยตรง
@@ -253,10 +275,6 @@ void sgInitButton() {
 void sgDtcBlockedByEngine(const char *action) {
   sgDtcSetEngineRunningLock(action);
   sgUiInvalidate();
-}
-
-static bool sgDrivingSafetyLocked() {
-  return sgGauge.rpm >= SG_DRIVING_LOCK_RPM;
 }
 
 static void sgShowDrivingSafetyLock() {
@@ -364,7 +382,7 @@ static void sgSettingHold15() {
     sgScreenSetOff(false);
     sgThemeApplyActive(false);
     sgBacklightWrite(SG_BL_HIGH_DUTY);
-    sgSetPage(SG_PAGE_GAUGE);
+    sgSetPageUnlocked(SG_PAGE_GAUGE);
     sgUiShowNotice(sgUxFactoryResetDoneText(), 2200);
     sgUiInvalidate();
     return;
@@ -386,14 +404,6 @@ static void sgSettingHold15() {
   }
   sgUiInvalidate();
 #endif
-}
-
-// กดค้าง 3 วินาทีในหน้า 4: บันทึกและกลับหน้า 1
-static void sgSettingExit() {
-  // Beta9: Bluetooth เปิดเฉพาะหน้าต่างเชื่อมต่อ ไม่บันทึกเปิดค้าง
-  sgSettingsSaveUserSettings();
-  sgSettingUiReset();
-  sgSetPage(SG_PAGE_GAUGE);
 }
 
 static bool sgButtonBurstAllow(uint32_t now) {
@@ -685,7 +695,28 @@ static void sgTempScreenTouchTask(uint32_t now) {
 }
 #endif
 
+// AUTO DTC: สแกนครั้งเดียวต่อ ignition หลัง ECU เสถียร ~1.5 วิ และ rpm = 0
+static bool sAutoDtcScannedThisIgnition = false;
+static uint32_t sAutoDtcEcuSinceMs = 0;
+
+static void sgAutoDtcTask() {
+  const bool ecuReady = sgBtClientConnected && sgGauge.ecuConnected;
+  if (!ecuReady) {
+    sAutoDtcScannedThisIgnition = false;
+    sAutoDtcEcuSinceMs = 0;
+    return;
+  }
+  if (sAutoDtcEcuSinceMs == 0) sAutoDtcEcuSinceMs = millis();
+  if (sgAutoDtcEnabled && !sAutoDtcScannedThisIgnition &&
+      sgGauge.rpm == 0 && !sgDtc.busy &&
+      (uint32_t)(millis() - sAutoDtcEcuSinceMs) >= 1500UL) {
+    sAutoDtcScannedThisIgnition = true;
+    sgDtcRead();
+  }
+}
+
 void sgButtonTask() {
+  sgAutoDtcTask();
   const uint32_t now = millis();
   uint16_t overflowCount = 0;
   uint8_t processedEdges = 0;

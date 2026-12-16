@@ -1,5 +1,7 @@
 .pio/
 .vscode/
 *.bak*
+*.log
+backups_v3/
 __pycache__/
 host_render/

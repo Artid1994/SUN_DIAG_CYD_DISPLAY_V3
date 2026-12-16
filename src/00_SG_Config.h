@@ -280,7 +280,7 @@ extern char sgModelName[64];
 
 // แก้ไข SG_ECT_ALERT_TEMP_C, SG_AFR_LEAN_ALERT_THRES, SG_AFR_RICH_ALERT_THRES
 // ใน 25_SG_SmartHealth.h ไม่ได้ประกาศ
-#define SG_ECT_ALERT_TEMP_C     100
+#define SG_ECT_ALERT_TEMP_C     105
 #define SG_AFR_LEAN_ALERT_THRES 15.5f
 #define SG_AFR_RICH_ALERT_THRES 11.5f
 #define SG_ECT_ALERT_RED_HEX 0xFF0000

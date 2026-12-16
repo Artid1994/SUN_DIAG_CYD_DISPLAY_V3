@@ -143,30 +143,6 @@ void sgScreenSetOff(bool off) {
 
 inline bool sgScreenIsOff() { return sgScreenOff; }
 
-void sgBrightnessNextMode() {
-  sgBrightnessMode++;
-  if (sgBrightnessMode > 5) sgBrightnessMode = 0;
-  sgSettingsSaveBrightness();
-
-  // เปลี่ยนแสงทันทีตอนกดปุ่ม ไม่ต้องรอ task
-  if (sgThemeMode == 2) {
-    sgBacklightWrite(SG_BL_LEVEL8_DUTY);
-    return;
-  }
-
-  if (sgBrightnessMode != 0 && sgThemeMode != 0) {
-    sgBacklightWrite(sgBrightnessFixedDuty());
-  } else {
-#if SG_LIGHT_SENSOR_ENABLE
-    sgLightRaw = sgLightReadAveraged();
-    sgBacklightWrite(sgAutoBrightnessTarget(sgLightRaw));
-#else
-    sgBacklightWrite(SG_BL_HIGH_DUTY);
-#endif
-  }
-}
-
-
 const char* sgDisplayModeText() {
   static char b[24];
   if (sgThemeMode == 0) return sgLanguageThai() ? "อัตโนมัติ" : "AUTO";
@@ -211,77 +187,3 @@ void sgDisplayNextMode() {
 // ตัวแปรจากระบบปุ่ม ใช้กัน ADC กระชากจาก TTP223 ระหว่างกดรัว
 extern bool sgBtnPressed;
 extern uint32_t sgBtnLastActionMs;
-
-void sgBacklightTask() {
-  static uint32_t lastMs = 0;
-  static float smoothDuty = SG_BL_HIGH_DUTY;
-  static bool autoThemeCandidate = false;
-  static bool autoThemeCandidateValid = false;
-  static uint32_t autoThemeCandidateSinceMs = 0;
-
-  const uint32_t now = millis();
-  if (sgScreenOff) {
-    if (sgBacklightDuty != 0) sgBacklightWrite(0);
-    return;
-  }
-  if (now - lastMs < SG_BL_UPDATE_MS) return;
-  lastMs = now;
-
-  if (sgThemeMode == 2) {
-    sgBacklightWrite(SG_BL_LEVEL8_DUTY);
-    smoothDuty = sgBacklightDuty;
-    return;
-  }
-
-  if (sgBrightnessMode != 0 && sgThemeMode != 0) {
-    sgBacklightWrite(sgBrightnessFixedDuty());
-    smoothDuty = sgBacklightDuty;
-    return;
-  }
-
-#if SG_LIGHT_SENSOR_ENABLE
-  sgLightRaw = sgLightReadAveraged();
-  if (sgThemeMode == 0) {
-    // TTP223/การกดรัวอาจทำให้ ADC แสงแกว่งชั่วคราว จึงพักการสลับธีม 1.2 วินาทีหลังปุ่มทำงาน
-    const bool buttonQuiet = !sgBtnPressed && (uint32_t)(now - sgBtnLastActionMs) >= 1200UL;
-    bool requestedDay = sgDayThemeActive;
-    if (!sgDayThemeActive && sgLightRaw >= 2600) requestedDay = true;
-    else if (sgDayThemeActive && sgLightRaw <= 1800) requestedDay = false;
-
-    if (!buttonQuiet) {
-      autoThemeCandidateValid = false;
-    } else if (requestedDay != sgDayThemeActive) {
-      if (!autoThemeCandidateValid || autoThemeCandidate != requestedDay) {
-        autoThemeCandidate = requestedDay;
-        autoThemeCandidateSinceMs = now;
-        autoThemeCandidateValid = true;
-      } else if ((uint32_t)(now - autoThemeCandidateSinceMs) >= 1500UL) {
-        sgThemeApplyActive(autoThemeCandidate);
-        autoThemeCandidateValid = false;
-      }
-    } else {
-      autoThemeCandidateValid = false;
-    }
-  } else {
-    autoThemeCandidateValid = false;
-    sgThemeApplyActive(sgThemeMode == 2);
-  }
-  if (sgDayThemeActive) {
-    sgBacklightWrite(SG_BL_LEVEL8_DUTY);
-    smoothDuty = sgBacklightDuty;
-    return;
-  }
-  const uint8_t target = sgAutoBrightnessTarget(sgLightRaw);
-
-  // เจอแสงจ้าให้เพิ่มเร็ว, ตอนมืดค่อย ๆ หรี่ ลด flicker/วูบวาบ
-  const float alpha = ((float)target > smoothDuty) ? SG_BL_AUTO_BRIGHTEN_ALPHA : SG_BL_AUTO_DIM_ALPHA;
-  smoothDuty += ((float)target - smoothDuty) * alpha;
-
-  const int duty = constrain((int)(smoothDuty + 0.5f), SG_BL_MIN_DUTY, SG_BL_HIGH_DUTY);
-  if (abs(duty - (int)sgBacklightDuty) >= SG_BL_AUTO_DEADBAND) {
-    sgBacklightWrite((uint8_t)duty);
-  }
-#else
-  sgBacklightWrite(SG_BL_HIGH_DUTY);
-#endif
-}
