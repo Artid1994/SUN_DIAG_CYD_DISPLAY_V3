@@ -113,10 +113,16 @@ The visual language is **stealth-black + crimson/accent**: near-black background
 |---:|---|---|---|
 | 1 | GAUGE | `07_SG_UI_V2_ALL.h` `sgPage1V2` | 24-seg RPM, 12-LED shift light, GPS speed/sats, AFR bar/value, ECT/EOT, TPS/battery/ignition/injector, TPS calibration modal |
 | 2 | LIVE 18 | `07_SG_UI_V2_ALL.h` `sgPage2V2` | 18 numeric cells (RPM, TPS, volts, ECT/IAT, MAP, injector, ignition, AFR, O2, STFT/LTFT, IACV, GPS speed), no-data blanks, AFR/ECT color states |
-| 3 | DTC DIAG | `07_SG_UI_V2_ALL.h` `sgPage3V2` | Read/clear DTC, armed/disarmed states, engine-running lock, battery gate, cooldown/timeout feedback, DTC database formatting |
+| 3 | DTC DIAG | `07_SG_UI_V2_ALL.h` `sgPage3V2` | Read/clear DTC, armed/disarmed states, engine-running lock, battery gate, cooldown/timeout feedback, Thai `sg_font_thai_14` formatting, 160-byte UTF-8 lines |
 | 4 | SETTINGS | `07_SG_UI_V2_ALL.h` `sgPage4V2` | Display/theme, language, auto DTC, smooth, fuel type, ECT/AFR alerts, page lock, factory reset; unlock/edit/hold actions; NVS save/flush |
 | 5 | GPS DRAG | `07_SG_UI_V2_ALL.h` `sgPage5V2` | Top speed/best 60/100/201/trap, top RPM/AFR, GPS/BLE/ECU status bars, drag history in NVS, recording/flush logic |
 | 6 (advanced) | AF LOG | `07F_SG_Page6_AfLog_V2.h` | 12 RPM × 8 TPS × 3 modes (AFR/IGN/INJ) = 288 cells, background 10 Hz capture when connected/recording/rpm ≥ 1000, follow/highlight, clear |
+
+### Page 3 — Thai DTC Diagnostics / หน้า 3 — DTC แบบไทย
+
+**ไทย:** `sgPage3V2` ใช้ `&sg_font_thai_14` และ buffer UTF-8 160 byte ต่อบรรทัด (`char list[P3_MAX_LINES * 160 + 1]` และ `formatted[160]`) แสดง 42 บันทึก/25 รหัส Honda `MAIN-SUB` เฉลี่ยจาก `src/23_SG_DTC_Database.h` โดย `sgDtcFormatLine()` รับทั้ง `"UNKNOWN DTC"` และสตริงโค้ด raw จาก C2 แล้วแปลงเป็น `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`; ถ้าไม่พบใน DB จะใช้ `รหัสไม่ทราบชนิด`. ข้อมูลปัจจุบันไม่มีตัดท้ายด้วย `...` และวัดความกว้างสูงสุด 287.1 px < 300 px. สถานะว่าง/BLE แสดงไทย เช่น `ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, `กำลังอ่าน/ล้างโค้ด...`, `เครื่องกำลังทำงาน - กันการอ่าน/ล้าง`; safety lock (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) คงเดิม
+
+**English:** `sgPage3V2` uses `&sg_font_thai_14` with a 160-byte per-line UTF-8 buffer (`char list[P3_MAX_LINES * 160 + 1]` and `formatted[160]`). It renders 42 entries / 25 unique Honda `MAIN-SUB` DTCs from `src/23_SG_DTC_Database.h`; `sgDtcFormatLine()` accepts both `"UNKNOWN DTC"` and raw C2 code strings and emits `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`, falling back to `รหัสไม่ทราบชนิด`. Current entries have zero `...` truncation and a measured max width of 287.1 px, inside the 300 px label. Empty/BLE states are Thai (`ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, etc.). Safety locks (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) are unchanged.
 
 ### Gestures / ทากดและสไลด์
 
@@ -152,14 +158,14 @@ Important safety rules:
 
 ## 7. Memory Footprint / การใช้หน่วยความจำ
 
-Build result at `v3.2.0-stable` / commit `4c611b3`:
+Build result at `v3.2.0-stable` / commit `4c611b3`, including the Page 3 Thai DTC/doc commit:
 
 | Metric | Value |
 |---|---:|
-| Flash used | 1,687,815 / 3,145,728 bytes (53.7%) |
+| Flash used | 1,689,275 / 3,145,728 bytes (53.7%) |
 | RAM used | 80,592 / 327,680 bytes (24.6%) |
-| Total image | 1,692,495 bytes |
-| Uploaded binary | 1,692,656 bytes (hash verified) |
+| Total image | 1,693,955 bytes |
+| Uploaded binary | 1,694,112 bytes (hash verified) |
 
 **ไทย:** Flash/RAM ตามผล `pio run` หลังทำความสะอาด; ตัวเลขอาจเปลี่ยนเล็กน้อยถ้าแก้โค้ด/ไลบรารี  
 **English:** Flash/RAM are from the post-cleanup `pio run`; small changes can shift these numbers.

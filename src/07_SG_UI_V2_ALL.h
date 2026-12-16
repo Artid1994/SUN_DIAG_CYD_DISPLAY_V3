@@ -1321,7 +1321,7 @@ inline void build(lv_obj_t *root) {
   p3MakeCard(box, sgThemeV3::card());
   sgThemeV3::rect(box, 0, 0, 310, 2, sgThemeV3::red(), LV_OPA_COVER, 0);
   sgThemeV3::label(box, "FAULT CODES (MAX 5)", 6, 4, 300, sgThemeV3::dim(), &lv_font_montserrat_10);
-  sList = sgThemeV3::label(box, "--", 6, 19, 300, sgThemeV3::text(), &lv_font_montserrat_10);
+  sList = sgThemeV3::label(box, "--", 6, 19, 300, sgThemeV3::text(), &sg_font_thai_14);
 
   sBtnRead = p3Button(root, 5, 192, 152, 34, "READ DTC", sgThemeV3::accent());
   sBtnClear = p3Button(root, 163, 192, 152, 34, "CLEAR DTC", sgThemeV3::red());
@@ -1362,15 +1362,15 @@ inline void update() {
   else if (sgDtc.readOk || !bleMode()) sgThemeV3::setTextColor(sStatus, sgThemeV3::green());
   else sgThemeV3::setTextColor(sStatus, sgThemeV3::dim());
 
-  char list[P3_MAX_LINES * 52 + 1] = {0};
+  char list[P3_MAX_LINES * 160 + 1] = {0};
   size_t used = 0;
   const SgProfileId profile = sgProfile ? sgProfile->id : SG_PROFILE_UNKNOWN;
   for (int i = 0; i < P3_MAX_LINES; ++i) {
     const char *src = (sgDtc.readOk && i < sgDtc.count) ? sgDtc.lines[i] : "";
     if (!src[0]) continue;
-    // Resolve "P 01-01 UNKNOWN DTC" -> "P0101 ECT LOW VOLTAGE".
+    // Resolve "P 01-01 UNKNOWN DTC" -> "01-01 [ค้างจำ] ... (Thai fault)".
     // Unknown pairs keep the original placeholder (never guessed).
-    char formatted[64] = {0};
+    char formatted[160] = {0};
     sgDtcFormatLine(src, formatted, sizeof(formatted), profile);
     const size_t n = strlen(formatted);
     if (n == 0) continue;
@@ -1382,16 +1382,18 @@ inline void update() {
   list[used] = '\0';
 
   if (!used) {
-    if (!sgBtClientConnected || !sgGauge.ecuConnected) {
-      snprintf(list, sizeof(list), "CONNECT ECU (IGN ON)");
-    } else if (sgGauge.rpm > 0) {
-      snprintf(list, sizeof(list), "ENGINE RUNNING - LOCKED");
+    if (!bleMode()) {
+      snprintf(list, sizeof(list), "เชื่อม ECU (ติดเครื่อง)");
     } else if (sgDtc.busy) {
-      snprintf(list, sizeof(list), "READING / CLEARING...");
-    } else if (sgDtc.readOk) {
-      snprintf(list, sizeof(list), "NO FAULT CODE FOUND");
+      snprintf(list, sizeof(list), "กำลังอ่าน/ล้างโค้ด...");
+    } else if (sgGauge.rpm > 0) {
+      snprintf(list, sizeof(list), "เครื่องกำลังทำงาน - กันการอ่าน/ล้าง");
+    } else if (sgDtc.readOk && sgDtc.count == 0) {
+      snprintf(list, sizeof(list), "ไม่พบรหัสเสียในระบบ");
+    } else if (!sgDtc.readOk) {
+      snprintf(list, sizeof(list), "เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด");
     } else {
-      snprintf(list, sizeof(list), "IGNITION ON, ENGINE OFF");
+      snprintf(list, sizeof(list), "โหมดรับข้อมูล BLE (อ่านอย่างเดียว)");
     }
   }
   if (strcmp(sListCache, list) != 0) {
