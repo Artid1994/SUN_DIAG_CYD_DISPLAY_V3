@@ -1,0 +1,285 @@
+# SUN DIAG CYD DISPLAY V3 — Code Index & Line Map
+
+> บันไดดูไฟล์/ส่วนโค้ดสำหรับ `SUN_DIAG_CYD_DISPLAY_V3` เวอร์ชัน `v3.2.0-stable` (commit `4c611b3`)  
+> Bilingual Thai/Engineering code index and line map for `SUN_DIAG_CYD_DISPLAY_V3`.
+
+All line numbers below are measured from the working tree at `v3.2.0-stable` / commit `4c611b3` (`wc -l`, `grep -n`). If the tree changes, re-measure with `wc -l src/*.h src/*.cpp` and the `[SEC-…]`/`grep -n` anchors; do not rely on this document alone.
+
+---
+
+## 1. Complete Directory Tree / ไดเรกทอรีทั้งหมด
+
+```text
+SUN_DIAG_CYD_DISPLAY_V3/
+├── README.md                                  (this project's Thai/English overview)
+├── PROJECT_MAP.md                             (this code index / line map)
+├── platformio.ini                             (80 lines; esp32dev, huge_app partition reference, LVGL/NimBLE deps)
+├── partitions_ota.csv                         (4 lines; tracked nvs/otadata/ota_0/ota_1 partition table)
+├── .gitignore                                 (build artifacts, logs, backups ignored)
+├── scripts/
+│   └── post_upload_ota1.py                    (24 lines; post-upload helper)
+├── tools/
+│   ├── make_assets_v3.py                      (120 lines; asset generation helper)
+│   └── verify_assets_v3.py                    (38 lines; asset verification helper)
+├── src/
+│   ├── 00_SG_Config.h                         (347 lines; version/build policy/pins/timeouts)
+│   ├── 01A_SG_VehicleData.h                   (45 lines; vehicle data types)
+│   ├── 01_SG_Model.h                          (304 lines; page/connection/profile/value enums + globals)
+│   ├── 02_SG_BleClient.h                      (680 lines; BLE client, JSON parser, telemetry reset)
+│   ├── 05_SG_DTC.h                            (141 lines; DTC read/clear/status)
+│   ├── 06_SG_Engine.h                         (113 lines; engine/K-Line polling helpers)
+│   ├── 07A_SG_BootAnimation.h                 (293 lines; boot animation)
+│   ├── 07E_SG_Page5_Drag_V2.h                 (2 lines; stub/include)
+│   ├── 07F_SG_Page6_AfLog_V2.h                (772 lines; AF LOG matrix Page 6)
+│   ├── 07_SG_UI.h                             (2,223 lines; LVGL theme/driver/page wrappers)
+│   ├── 07_SG_UI_V2_ALL.h                      (3,327 lines; Pages 1–5 UI + page lock/DTC setup)
+│   ├── 09_SG_Input.h                          (861 lines; button/touch, page lock, auto DTC task)
+│   ├── 10_SG_OTA.h                            (721 lines; OTA guard/page/portal code; runtime off)
+│   ├── 11_SG_Backlight.h                      (189 lines; backlight/LDR helper)
+│   ├── 12_SG_NVStorage.h                      (283 lines; settings defaults/load/save/factory reset)
+│   ├── 13_SG_Timings.h                        (67 lines; timing constants)
+│   ├── 15_SG_Watchdog.h                       (58 lines; watchdog)
+│   ├── 16_SG_Language.h                       (386 lines; languages/text/AFR scaling helper)
+│   ├── 17_SG_BootSlot.h                       (25 lines; boot slot/OTA policy)
+│   ├── 21_SG_FontThai14.cpp                   (798 lines; **policy-excluded content** — count only)
+│   ├── 22_SG_FontSpeed64.c                    (1,398 lines; **policy-excluded content** — count only)
+│   ├── 23_SG_DTC_Database.h                   (151 lines; DTC EN/TH database)
+│   ├── 25_SG_SmartHealth.h                    (201 lines; system health/banner)
+│   ├── 26_SG_UX_Adjustments.h                 (32 lines; UX tweaks)
+│   ├── lv_conf.h                              (141 lines; LVGL config)
+│   ├── main.cpp                               (320 lines; setup/loop/touch/backlight/BLE calls)
+│   └── assets/
+│       ├── 07B_SG_RacingPage1Asset.h           (787,490 bytes; **policy-excluded** — not read)
+│       ├── 07C_SG_RacingPage1DayAsset.h         (787,502 bytes; **policy-excluded** — not read)
+│       └── 07D_SG_BluetoothIconAsset.h          (4,093 bytes; small icon asset)
+├── lib/
+│   └── BLE_Legacy/                            (60 tracked files)
+│       ├── library.properties
+│       └── src/                               (BLE2901/2902/2904, BLEClient/Service/Characteristic,
+│                                             BLEScan/AdvertisedDevice, BLEAddress/UUID/Value, HID, etc.)
+└── .pio/                                      (build output; ignored by git)
+```
+
+**ไทย/English:** `src/assets/07B_*` และ `07C_*` เป็น asset/font/ภาพใหญ่ตามนโยบายโปรเจกต์ — จำนวนบรรทัด/ขนาดถูกนับแต่ไม่ได้อ่านเนื้อหา; `21_*`/`22_*` ก็เช่นเดียวกัน  
+**English:** `07B_*`/`07C_*` are large policy-excluded assets; only line/size counts were recorded. `21_*`/`22_*` follow the same policy.
+
+Tracked source total: 13,878 lines across `src/` (including the policy-excluded font/asset files). `README.md`/`PROJECT_MAP.md` are documentation, not firmware.
+
+---
+
+## 2. File-by-File Module Table / ตารางโมดูล
+
+| File / ไฟล์ | Lines | Role / บทบาท |
+|---|---:|---|
+| `src/00_SG_Config.h` | 347 | Version/build policy, OTA partition flag, pins, backlight/LDR/button config, timeouts; `SG_FIRMWARE_VERSION` 60–70, `SG_ENABLE_OTA_PARTITION` 78–79, pins 95–147 |
+| `src/01A_SG_VehicleData.h` | 45 | Vehicle data structs/profile inputs |
+| `src/01_SG_Model.h` | 304 | Page enum 3–10, `SG_PAGE_COUNT=6`, connection health, profiles, value IDs, `GaugeSettings`/globals 210–304; `sgGaugeSettings` at 219 |
+| `src/02_SG_BleClient.h` | 680 | BLE client/parser/notifier; `sgBleParseJsonLine` 131–350, notify callback 351, scan 431, connect 449, send 513, reset ECU 529, reset all 576, begin 584, task 596–646, disconnect 647–667 |
+| `src/05_SG_DTC.h` | 141 | DTC status/read/clear; `sgDtcRead` 100–118, `sgDtcClear` 120–139 |
+| `src/06_SG_Engine.h` | 113 | Engine/K-Line polling and transition helpers; stubs removed in v3.2 |
+| `src/07A_SG_BootAnimation.h` | 293 | Boot animation driver/timer |
+| `src/07E_SG_Page5_Drag_V2.h` | 2 | Stub that includes the real Page 5 implementation |
+| `src/07F_SG_Page6_AfLog_V2.h` | 772 | AF LOG matrix: mode enum, `AfCell`, capture, follow/highlight, build/update/teardown |
+| `src/07_SG_UI.h` | 2,223 | LVGL theme/driver and page wrapper; `sgLvBuildPage` 1323–1391, `sgLvUpdateCommon` 1393+ |
+| `src/07_SG_UI_V2_ALL.h` | 3,327 | Pages 1–5 UI, theme, calibration, settings, page lock, setup/DTC/OTA helpers; see §3 |
+| `src/09_SG_Input.h` | 861 | Input/button/touch/hold, page lock gate, auto DTC task; `sgSetPage` 214–252, `sgSetPageUnlocked` 254–258, `sgAutoDtcTask` 702–716, `sgButtonTask` 718–861 |
+| `src/10_SG_OTA.h` | 721 | OTA portal/handler code; guarded/disabled at runtime |
+| `src/11_SG_Backlight.h` | 189 | Backlight/LDR helper; dead wrapper removed |
+| `src/12_SG_NVStorage.h` | 283 | `sgauge_cfg` defaults/load/save/factory reset; `sgSettingsLoad` 47+, `sgFactoryResetAllSettings` 235–260 |
+| `src/13_SG_Timings.h` | 67 | Timing constants |
+| `src/15_SG_Watchdog.h` | 58 | Watchdog |
+| `src/16_SG_Language.h` | 386 | Languages/text, `SgFuelType`, `sgFuelScaledAfr()` 220–223, DTC action page |
+| `src/17_SG_BootSlot.h` | 25 | Boot slot/OTA policy; OTA disabled |
+| `src/21_SG_FontThai14.cpp` | 798 | Thai font asset — policy-excluded; count only |
+| `src/22_SG_FontSpeed64.c` | 1,398 | 64 px speed font — policy-excluded; count only |
+| `src/23_SG_DTC_Database.h` | 151 | DTC definitions EN/TH, unknown handling |
+| `src/25_SG_SmartHealth.h` | 201 | System health/RX quality/banner; `sgSmartHealthTask` 74–199 |
+| `src/26_SG_UX_Adjustments.h` | 32 | UX tweaks; `#undef`/`#define` consistency |
+| `src/lv_conf.h` | 141 | LVGL 8.3.11 configuration |
+| `src/main.cpp` | 320 | Includes/setup/loop/touch/backlight/BLE/DTC/input calls; `setup()` 184–221, `loop()` 222–297 |
+| `platformio.ini` | 80 | Build env/partition/LDFF/lib deps |
+| `partitions_ota.csv` | 4 | Dual-slot/otadata partition table (OTA runtime disabled) |
+| `scripts/post_upload_ota1.py` | 24 | Post-upload helper |
+| `tools/make_assets_v3.py` | 120 | Asset generation helper |
+| `tools/verify_assets_v3.py` | 38 | Asset verification helper |
+| `lib/BLE_Legacy/src/*` | 60 tracked files | Vendored legacy BLE library |
+
+**ไทย/English:** แถว `21_*`/`22_*` และ `src/assets/07B_*`/`07C_*` เป็น "count-only" ตามนโยบาย; ไม่ต้องอ่านเนื้อหาเพื่อเขียนโค้ด  
+**English:** Those asset/font rows are count-only; do not read their contents for documentation or edits.
+
+---
+
+## 3. `07_SG_UI_V2_ALL.h` — Detailed Line Map / แผนรายละเอียด
+
+File: **3,327 lines**.
+
+### Header / ส่วนหัว
+- Lines **1–50**: includes/macros/policy.
+- Lines **51–417**: `[SEC-01]`.
+- Lines **418–883**: `[SEC-02]`.
+- Lines **884–1183**: `[SEC-03]`.
+- Lines **1184–1412**: `[SEC-04]`.
+- Lines **1413–2439**: `[SEC-05]`.
+- Lines **2440–3327**: `[SEC-06]`.
+
+**ไทย/English:** Header TOC (lines 9–14) is stale; these measured `[SEC]` ranges are authoritative.
+
+### `sgThemeV3` / ธีมและ UI พื้นฐาน
+- Namespace **53–417** (`sgThemeV3`).
+- `refreshAuto()` **74**, `isDayLocked()` **86**.
+- Color palette **109–161**; `refresh()` **173**.
+- Widgets **178–314** (page/card/header/bar widgets).
+- `sgBannerPaint()` **316**, `sgBannerAttach()` **365**.
+- `sgSmartHealthBannerUpdate()` **389**.
+- `sgRequestPage()` **393** (queues page).
+- `sgSwipeHandler()` **408** (swipe detection/forward to pages).
+- `sgUiShowNoticeText()` **40**; `sgUiShowNotice()` **41** (prototype/body as used by page code).
+- `sgPageLockBypass` / page-lock notification helpers are in `09_SG_Input.h`, not this file.
+
+### `[SEC-02] Page 1 — GAUGE` / หน้า 1 GAUGE
+- Namespace `sgPage1V2` **428–886**.
+- Calibration/modal: **472–553**.
+- `build()` **596**, `update()` **738**, reload/save **879**.
+- Teardown/cleanup **555**.
+
+### `[SEC-03] Page 2 — LIVE 18` / หน้า 2 LIVE 18
+- Namespace `sgPage2V2` **887–1186**.
+- Helpers/formatters **918–991**.
+- Teardown **992**, `build()` **1005**, `update()` **1063**.
+- AFR display uses scaled `afrDisplay` in warn/crit blocks **1153–1175** (with `07_SG_UI_V2_ALL.h` AFR alert handling).
+
+### `[SEC-04] Page 3 — DTC DIAG` / หน้า 3 DTC DIAG
+- Namespace `sgPage3V2` **1187–1412**.
+- Helpers/read/clear helpers **1206–1286**.
+- Teardown **1287**, `build()` **1296**, `update()` **1338**.
+- `sgOtaWeb` forward declarations **1419–1424** (at SEC-05 boundary).
+
+### `[SEC-05] Page 4 — SETTINGS` / หน้า 4 SETTINGS
+- Page 4 namespace `sgPage4V2` **1426–2170**.
+- Page 4 helpers/events **1443–1959**; teardown **1477**, update declaration **1617**, toast **1619–1648**, lock/helpers **1650–1691**, event handlers **1692–1798**, theme/action **1799–1959**.
+- `build()` **1960**, `update()` **2065**, `onTap()` **2119**, `holdPreview()` **2126**, `onLongPress()` **2157–2170**.
+- `sgHoldOverlayV2` **2179–2439**: hide **2198**, build **2206**, apply **2261**, update **2281**.
+- Forward declaration `namespace sgPage5V2` **2174–2177** (not the implementation).
+
+### `[SEC-06] Page 5 — GPS DRAG` / หน้า 5 GPS DRAG
+- `sgPage5SwipeHandler()` **2449**.
+- Implementation namespace `sgPage5V2` **2459–3327**.
+- NVS keys **2461–2469** (`NVS_NS="sgauge_cfg"`; `drag_top_spd`, `drag_best_60`, `drag_best_100`, `drag_top_rpm`, `drag_top_afr`, `drag_best_201`, `drag_best_trap`).
+- Widgets/palette **2472–2620**.
+- Record load/flush **2621–2703**, clear **2703**, flush helpers **2686–2701**.
+- Hold claim **2801**, `handleHold()` **2808**, `backgroundTick()` **2832–3020**.
+- Top bar/status **3021–3093**, teardown **3080**, `build()` **3094**, `update()` **3190**, `init()` **3325**.
+- `flushPending()` is intended for `loop()`/manual calls, not LVGL timers or BLE callbacks (see comment at 2681–2685).
+
+**ไทย/English:** ขีดเส้น/ช่วง `[SEC]` ใช้กำหนดหน้า/ฟีเจอร์ ไม่ใช่ `07E` (stub) หรือ `07F` (Page 6)  
+**English:** Use the `[SEC]` ranges as the canonical page/feature boundaries; `07E` is a stub and `07F` is Page 6.
+
+---
+
+## 4. Key Functions / ฟังก์ชันสำคัญ
+
+| Function | File | Lines | Notes |
+|---|---|---:|---|
+| `sgBleParseJsonLine` | `02_SG_BleClient.h` | 131–350 | Bounded JSON field scanner; no dynamic JSON |
+| `sgBleDisconnect` | `02_SG_BleClient.h` | 647–667 | Resets partial line/lineLen and disconnects |
+| `sgSetPage` | `09_SG_Input.h` | 214–252 | Page navigation; lock gate; no visual/coordinate change |
+| `sgSetPageUnlocked` | `09_SG_Input.h` | 254–258 | Internal factory-reset bypass |
+| `sgAutoDtcTask` | `09_SG_Input.h` | 702–716 | One-shot after ECU stable/rpm 0; reset on disconnect |
+| `sgDtcRead` | `05_SG_DTC.h` | 100–118 | DTC read with busy/timeout handling |
+| `sgDtcClear` | `05_SG_DTC.h` | 120–139 | Clear gated by rpm/battery/readOk/cooldown/timeout |
+| `sgSettingsLoad` | `12_SG_NVStorage.h` | 47+ | Load NVS + sanitize; 105/15.5/11.5 defaults |
+| `sgFactoryResetAllSettings` | `12_SG_NVStorage.h` | 235–260 | NVS/runtime reset incl. gauge thresholds |
+| `sgSmartHealthTask` | `25_SG_SmartHealth.h` | 74–199 | Health/banner with dynamic settings thresholds |
+| `sgLvBuildPage` | `07_SG_UI.h` | 1323–1391 | Page wrapper dispatch |
+| `sgLvUpdateCommon` | `07_SG_UI.h` | 1393+ | Common LVGL update |
+| `sgThemeV3` | `07_SG_UI_V2_ALL.h` | 53–417 | Theme/palette/banner/request/swipe |
+| `sgPage1V2` | `07_SG_UI_V2_ALL.h` | 428–886 | GAUGE |
+| `sgPage2V2` | `07_SG_UI_V2_ALL.h` | 887–1186 | LIVE 18 |
+| `sgPage3V2` | `07_SG_UI_V2_ALL.h` | 1187–1412 | DTC |
+| `sgPage4V2` | `07_SG_UI_V2_ALL.h` | 1426–2170 | SETTINGS |
+| `sgPage5V2` | `07_SG_UI_V2_ALL.h` | 2459–3327 | GPS DRAG |
+| `sgHoldOverlayV2` | `07_SG_UI_V2_ALL.h` | 2179–2439 | Page 5/hold overlay |
+| `07F_SG_Page6_AfLog_V2.h` | `src/07F_...` | 1–772 | AF LOG Page 6 |
+
+**ไทย/English:** `sgSettingsLoadAll` ไม่มีจริงในโค้ด; จุดเข้าคือ `sgSettingsLoad()` ที่ `12_SG_NVStorage.h:47`  
+**English:** There is no `sgSettingsLoadAll()`; the actual entry is `sgSettingsLoad()` at `12_SG_NVStorage.h:47`.
+
+---
+
+## 5. NVS Key Reference / ตารางค่า NVS
+
+All settings/drag values are in namespace **`sgauge_cfg`** (`V2_NVS_NS`, `07_SG_UI_V2_ALL.h:430`; `NVS_NS`, line 2462). There is **no separate `sgauge_drag` namespace** in this tree — drag keys live in `sgauge_cfg`.
+
+### `12_SG_NVStorage.h` (general settings)
+
+| Key | Type | Default | Write |
+|---|---|---:|---|
+| `bright` | uint8 | 0 AUTO / 1–5 fixed | Page 4 |
+| `theme` | uint8 | 0 AUTO, 1 NIGHT, 2 DAY | Page 4 |
+| `lang` | uint8 | 0 TH, 1 EN | Page 4 |
+| `page_lock` | bool | false | Page 4 |
+| `auto_dtc` | bool | true | Page 4 |
+| `smooth` | uint8 | 0–4 | Page 4 |
+| `fuel` | uint8 | 0 = 95 (1 = E20, 2 = E85) | Page 4 |
+| `fuel91` | bool | false | Page 4 |
+| `accent` | uint8 | 0–8 | Page 4 |
+| `app_trust` | bool | false | Page 4 |
+| `page` | uint8 | 0–5 sanitized | boot/Page 4 |
+| `bt_mon` | bool | — | write-only/stale (not read in current path) |
+| `wifi_ssid` / `wifi_pass` | string | — | dead helpers, no caller |
+| `drag_top_spd` | float | 0 | Page 5 |
+| `drag_best_60` | float | 0 | Page 5 |
+| `drag_best_100` | float | 0 | Page 5 |
+| `drag_top_rpm` | uint32 | 0 | Page 5 |
+| `drag_top_afr` | float | 0 | Page 5 |
+| `drag_best_201` | float | 0 | Page 5 |
+| `drag_best_trap` | float | 0 | Page 5 |
+
+**ไทย/English:** `page_lock` บังคับบล็อกเปลี่ยนหน้า; `fuel`/`fuel91` ใช้ scale AFR; `auto_dtc` สแกนครั้งเดียว; `app_trust` ใช้ gating; `bt_mon`/`wifi_*` ไม่มี caller ปัจจุบัน  
+**English:** `page_lock` blocks page changes; `fuel`/`fuel91` scale AFR; `auto_dtc` one-shots; `app_trust` gates. `bt_mon`/`wifi_*` are stale/no caller.
+
+### `07_SG_UI_V2_ALL.h` Page 5 keys
+
+Same namespace, `NVS_NS = "sgauge_cfg"` (line 2462). Load/save/clear at **2621–2712**; `flushPending()` at **2686** is manual/loop-driven with a 2 s delay; `takeFlushForce()` at **2697** is used at 201 m finish. `clearRecords()` removes all seven drag keys.
+
+**ไทย/English:** หน้า 5 เขียน NVS แบบ batch + delay 2 วิ เพื่อลดการเขียน Flash; `takeFlushForce()` บังคับเขียนทันทีเมื่อจบ 201 m  
+**English:** Page 5 batches NVS writes with a 2 s delay; `takeFlushForce()` forces a write at 201 m finish.
+
+---
+
+## 6. Quick-Edit Recipes / สูตรแก้ไขด่วน
+
+### Add/modify an UI card
+1. Open `07_SG_UI_V2_ALL.h`, identify the page namespace (`sgPage1V2`–`sgPage5V2`) and its `build()`/`update()`.
+2. Build new `lv_obj` widgets using the existing `sgThemeV3` helpers/colors; keep the page's layout/coordinate policy.
+3. Update `update()` values and `reload()`/`teardown()` lifecycle; call `lv_obj_invalidate`/`lv_timer_handler` only from the UI task.
+4. Build; verify Page 1–5 visuals with the existing monitor/UI. Do not touch `07A_SG_BootAnimation.h` or Page 1–5 visual coordinates/colors unless explicitly authorized.
+
+### Add/change a font
+1. Check `src/21_SG_FontThai14.cpp` / `src/22_SG_FontSpeed64.c` are policy-excluded; do not read/modify large font arrays.
+2. Prefer existing LVGL fonts or a small generated font; if a new asset is required, use `tools/make_assets_v3.py` / `tools/verify_assets_v3.py` and keep the build size within budget.
+3. Update `lv_conf.h`/font registration only if the build uses it; rebuild and check Flash/RAM.
+
+### Change alert thresholds
+1. `00_SG_Config.h` default `SG_ECT_ALERT_TEMP_C` and `02`/settings defaults must stay consistent (105 / 15.5 / 11.5).
+2. `12_SG_NVStorage.h` sanitize/factory reset must reset `ectAlertTempC`, `afrLeanAlertThres`, `afrRichAlertThres`.
+3. `25_SG_SmartHealth.h` must read settings with fallbacks; Pages 1/2 use scaled AFR via `sgFuelScaledAfr()`.
+4. Rebuild and test with ECT/AFR values just above/below thresholds; verify no stale page value.
+
+### Future Wi-Fi OTA partition
+1. Create/update a partition CSV (e.g. `huge_app.csv` or dual-slot) and set `board_build.partitions` in `platformio.ini`.
+2. Enable `SG_ENABLE_OTA_PARTITION` and `17_SG_BootSlot`/boot-slot logic; verify `10_SG_OTA.h` guards and `main.cpp` OTA entry.
+3. Build/upload normally, then test boot slot and `ota_0`/`ota_1`; do not enable OTA in a build that needs the old bootloader/partition layout.
+4. This recipe is for future work; the current build leaves OTA/boot-slot locked off.
+
+**ไทย/English:** การแก้อันตราย (alerts/OTA/page lock) ต้อง rebuild+upload+serial ไม่ใช่แค่ build; เก็บ backup ก่อนแก้  
+**English:** For alert/OTA/page-lock changes, rebuild/upload/verify serial, and back up before edits.
+
+---
+
+## 7. Documentation Policy / นโยบายเอกสาร
+
+- Large font/asset files (`21_*`, `22_*`, `src/assets/07B_*`, `07C_*`) are counted by lines/size only; content is not read/reproduced.
+- `07E_SG_Page5_Drag_V2.h` is a 2-line stub; Page 5 is in `07_SG_UI_V2_ALL.h`.
+- The page enum has six values (0–5) including AF LOG, but the primary user-facing guide covers five pages (1–5); Page 6 is advanced.
+- Build numbers are from the `v3.2.0-stable` build: Flash 53.7%, RAM 24.6%, image 1,692,495 B, uploaded 1,692,656 B.
