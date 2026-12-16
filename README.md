@@ -4,7 +4,7 @@
 > Bilingual Thai/English reference for `SUN_DIAG_CYD_DISPLAY_V3`.
 
 Release: **`v3.2.0-stable`**  
-Commit: **`4c611b39afa51480d84d896f18f2a65e07f4e61f`**  
+Commit: sync commit (hash in root `../PROJECT_MAP.md`)
 Repository: `Artid1994/SUN_DIAG_CYD_DISPLAY_V3` (`main`)
 
 ---
@@ -15,7 +15,7 @@ Repository: `Artid1994/SUN_DIAG_CYD_DISPLAY_V3` (`main`)
 
 **English:** A BLE client display for Honda vehicles connected to `SUN-DIAG-C2-BLE` over Bluetooth GATT in read-only/telemetry mode. It runs on an ESP32-2432S028 CYD 2.8" board with an ILI9341 320×240 LCD and LVGL 8.x. The visual style is stealth-black with crimson/accent highlights for readability on a small screen.
 
-The firmware is a **display/dashboard client**, not the ECU/K-Line transmitter. It receives JSON telemetry from the C2, validates/display values, shows DTC data, records GPS/drag data, and provides settings with safety guards. Wi-Fi OTA and boot-slot locking are compiled off in this build (`SG_ENABLE_OTA_PARTITION 0`).
+The firmware is a **display/dashboard client**, not the ECU/K-Line transmitter. It receives JSON telemetry from the C2, validates/display values, shows DTC data, records GPS/drag data, and provides settings with safety guards. Dual-slot Wi-Fi Web OTA is enabled (`partitions_ota.csv`, `SG_ENABLE_OTA_PARTITION 1`) with a pre-update slot-size check and a 0.8 s IO35 exit guard; USB upload also syncs `ota_0` + `ota_1` via `scripts/post_upload_ota1.py`.
 
 Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the release milestone is `v3.2.0-stable`. This is intentional: `ui-v3.0.0` is the UI profile version embedded in the old banner/config; `v3.2.0-stable` is the repository/release tag for the current cleanup/P0 safety milestone.
 
@@ -26,15 +26,16 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 | Item | Value |
 |---|---|
 | Release tag | `v3.2.0-stable` |
-| Commit | `4c611b39afa51480d84d896f18f2a65e07f4e61f` |
+| Commit | sync commit (hash in root `../PROJECT_MAP.md`) |
 | Internal UI version | `ui-v3.0.0` (`SG_FIRMWARE_VERSION`, `SG_UI_VERSION_ID`) |
 | Build label | `SUN-DIAG-CYD-ui-v3.0.0` |
 | DB profile | `HONDA-KLINE-PROFILE-DB` |
 | Build mode default | `SG_BUILD_MODE_DEVELOPER` (debug/raw logs enabled unless overridden) |
-| OTA partition policy | `SG_ENABLE_OTA_PARTITION 0` (AP OTA/boot-slot lock disabled) |
+| OTA partition policy | `partitions_ota.csv`; `SG_ENABLE_OTA_PARTITION 1` (dual-slot AP OTA + boot-slot lock) |
+| OTA slots | `ota_0`/`ota_1` = `0x1F0000` (2,031,616 B) each; USB upload mirrors `firmware.bin` into both |
 
-**ไทย:** เบรนท์ปัจจุบันคือ `v3.2.0-stable` จาก commit `4c611b3` ส่วนสตริงในแฟนไยน์คือ `ui-v3.0.0` ใช้เป็น UI profile version; ไม่ต้องสับสนกับ release tag  
-**English:** The release is `v3.2.0-stable` at commit `4c611b3`; the firmware banner still reports `ui-v3.0.0` as the internal UI profile version.
+**ไทย:** เบรนท์ปัจจุบันคือ `v3.2.0-stable` (sync commit; hash อยู่ใน root `../PROJECT_MAP.md`) ส่วนสตริงในแฟนไยน์คือ `ui-v3.0.0` ใช้เป็น UI profile version; ไม่ต้องสับสนกับ release tag
+**English:** The release is `v3.2.0-stable` (sync commit; hash in root `../PROJECT_MAP.md`); the firmware banner still reports `ui-v3.0.0` as the internal UI profile version.
 
 ---
 
@@ -54,13 +55,13 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 | Button | `GPIO35` (`BOOT_BUTTON_PIN`), TTP223, active HIGH |
 | Touch (disabled) | XPT2046 pins `CS=33`, `SCLK=25`, `MOSI=32`, `MISO=39`, `IRQ=36`; not used in this build |
 | Serial | `115200` baud |
-| Partition | `platformio.ini` references `huge_app.csv`; repo also tracks `partitions_ota.csv` (nvs/otadata/ota_0/ota_1). OTA itself is disabled by `SG_ENABLE_OTA_PARTITION 0`. |
+| Partition | `platformio.ini` uses `partitions_ota.csv` (`board_build.partitions = partitions_ota.csv`): nvs/otadata, `ota_0` 0x10000/0x1F0000, `ota_1` 0x200000/0x1F0000; each OTA slot is 2,031,616 B |
 | Libraries | LVGL 8.x, TFT_eSPI, NimBLE-Arduino 2.x, Preferences, WiFi/WebServer/Update, XPT2046 (compiled but touch disabled) |
 
 **ไทย:** ถ้า LDR อ่านค่าไม่เปลี่ยนเมื่อส่อง/บังแสง ให้ตรวจสอบขั้ว/โพลาริย่อนหวังว่า raw มาก = มืด; ค่า `SG_LIGHT_RAW_DARK_HIGH` อยู่ที่ 0 ใน build นี้  
 **English:** If the LDR does not change when covered/illuminated, verify wiring/polarity; `SG_LIGHT_RAW_DARK_HIGH` is `0` here (raw high = bright).
 
-**Note / หมายเหตุ:** `platformio.ini` currently sets `board_build.partitions = huge_app.csv`, but the tracked partition file is `partitions_ota.csv`. The build must be checked in the target environment; OTA remains disabled at runtime by `SG_ENABLE_OTA_PARTITION 0`.
+**Note / หมายเหตุ:** `platformio.ini` now sets `board_build.partitions = partitions_ota.csv` and enables `extra_scripts = post:scripts/post_upload_ota1.py`, so a USB upload writes `ota_0` (0x10000) and mirrors the same `firmware.bin` to `ota_1` (0x200000). `SG_ENABLE_OTA_PARTITION 1` enables `17_SG_BootSlot.h` boot-slot locking and the Web AP path.
 
 ---
 
@@ -109,6 +110,21 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 
 The visual language is **stealth-black + crimson/accent**: near-black background, dark carbon cards, crimson/orange warnings, green/cyan normal/status. Coordinates/colors are intentionally not modified by documentation-only work.
 
+### 6-Mode Theme System / ระบบธีม 6 โหมด
+
+**ไทย:** `07_SG_UI_V2_ALL.h` มี `effectiveThemeMode()` (0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON, 5=HRC), `isDayLocked()` และ `paletteChanged()` (hash ของ palette 12 สี) ใช้เป็นจุด rebuild/repaint; การเลือกธีมบันทึกใน NVS `theme` (0–5) และ `16_SG_Language.h` ใช้ `sgThemeMode` เดียวกัน. `DAY` ใช้ high-contrast ตัวอักษร/การ์ด (`0xB91C1C` warning, `0xF4F4F4`/`0xFFFFFF` text ตาม context) บนหน้า 1–5; `HRC` ใช้ dark theme + accent strips บนหน้า 5; `RACING`/อื่น ๆ คงที่ตาม `sgThemeV3` palette. `sgPage1V2/2/3/4/5` เรียก `paletteChanged()` ก่อน repaint ส่วนที่ได้ผล; brightness ใช้ 6 สถานะ 0–5.
+
+| Mode | Meaning | Visual / Notes |
+|---:|---|---|
+| 0 | AUTO | follows ambient light; `isDayLocked()` gates DAY |
+| 1 | NIGHT | low-key dark, readable at night |
+| 2 | DAY | high-contrast text/cards for daylight |
+| 3 | RACING | race accent/highlight styling |
+| 4 | NEON | neon accents |
+| 5 | HRC | dark theme + Page 5 accent strips |
+
+**English:** `07_SG_UI_V2_ALL.h` defines `effectiveThemeMode()` (0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON, 5=HRC), `isDayLocked()` and `paletteChanged()` (12-color palette hash) as the rebuild/repaint trigger. The chosen mode is persisted in NVS `theme` (0–5); `16_SG_Language.h` shares `sgThemeMode`. DAY uses high-contrast text/cards (`0xB91C1C` warning, `0xF4F4F4`/`0xFFFFFF` text depending on context) across Pages 1–5; HRC uses the dark theme plus Page 5 accent strips; RACING and others use the existing `sgThemeV3` palette. Page 1–5 call `paletteChanged()` before repainting affected areas; brightness uses six states 0–5.
+
 | # | Page / หน้า | File / ไฟล์ | Features / คุณลักษณะ |
 |---:|---|---|---|
 | 1 | GAUGE | `07_SG_UI_V2_ALL.h` `sgPage1V2` | 24-seg RPM, 12-LED shift light, GPS speed/sats, AFR bar/value, ECT/EOT, TPS/battery/ignition/injector, TPS calibration modal |
@@ -149,7 +165,8 @@ Important safety rules:
 | DTC read/clear | Clear requires rpm == 0, prior readOk/count > 0, not cleared this ignition, battery ≥ 11.5 V; 8 s busy timeout clears stale lines/counts |
 | BLE disconnect | Resets partial JSON line buffer; stale ECU/GPS telemetry reset paths avoid old values |
 | Factory reset | Clears NVS and runtime defaults, including gauge alert thresholds; page lock is cleared |
-| OTA/boot slot | Disabled by `SG_ENABLE_OTA_PARTITION 0`; `17_SG_BootSlot.h` reports OTA disabled |
+| Theme | 6 modes 0–5 in NVS `theme`; `paletteChanged()` 12-color hash; DAY high-contrast across Pages 1–5 |
+| OTA/boot slot | Enabled: `partitions_ota.csv` dual-slot, `SG_ENABLE_OTA_PARTITION 1`; `17_SG_BootSlot.h` locks current slot; `/update` has slot-size guard |
 
 **ไทย:** อย่าล้าง DTC while engine running; clear บล็อกเมื่อ rpm > 0 หรือ battery ต่ำ/ไม่มีข้อมูลการอ่านก่อน  
 **English:** Do not clear DTC while the engine is running; clear is blocked when rpm > 0, battery is low, or there is no valid prior read.
@@ -158,14 +175,16 @@ Important safety rules:
 
 ## 7. Memory Footprint / การใช้หน่วยความจำ
 
-Build result at `v3.2.0-stable` / commit `4c611b3`, including the Page 3 Thai DTC/doc commit:
+Build result at the theme/OTA sync commit (`v3.2.0-stable`, hash in root `PROJECT_MAP.md`):
 
 | Metric | Value |
 |---|---:|
-| Flash used | 1,689,275 / 3,145,728 bytes (53.7%) |
-| RAM used | 80,592 / 327,680 bytes (24.6%) |
-| Total image | 1,693,955 bytes |
-| Uploaded binary | 1,694,112 bytes (hash verified) |
+| Flash used | 1,749,599 / 2,031,616 bytes (86.1%) |
+| RAM used | 81,848 / 327,680 bytes (25.0%) |
+| `firmware.bin` | 1,754,432 bytes |
+| `firmware.factory.bin` | 1,819,968 bytes (bootloader/partitions, not OTA payload) |
+| OTA slot headroom | 277,184 bytes per `0x1F0000` slot |
+| Uploaded binary | 1,754,432 bytes (both `ota_0`/`ota_1` readback identical SHA256) |
 
 **ไทย:** Flash/RAM ตามผล `pio run` หลังทำความสะอาด; ตัวเลขอาจเปลี่ยนเล็กน้อยถ้าแก้โค้ด/ไลบรารี  
 **English:** Flash/RAM are from the post-cleanup `pio run`; small changes can shift these numbers.
@@ -196,7 +215,13 @@ pio run -d /home/debian13/Desktop/SUN_DIAG_PROJECT/SUN_DIAG_CYD_DISPLAY_V3 -t up
 **ไทย:** ถ้าอัปโหลดแล้ว serial ว่าง/ไม่มี boot banner ให้ reset ด้านตนเองหรือใช้ `pio device monitor`; อย่าสมมติว่าว่างเปล่าหายไป  
 **English:** If serial is silent after upload, reset the board/monitor manually; silence is not proof of a bad boot.
 
-The last verified boot showed the OTA-disabled banner, `[HB] loop ok`, zero panics, and no reboot loop.
+The last verified boot after the OTA/theme sync showed `[BOOT] locked current partition: ota_0`, `[HB] loop ok`, zero panics/reboot loops, and both `ota_0`/`ota_1` readback identical. Two `esp_core_dump_flash: No core dump partition found` logs are expected in this partition layout (no coredump partition, not a panic).
+
+### Dual-Slot Wi-Fi Web OTA / OTA สองสลับ
+
+**ไทย:** `partitions_ota.csv` มี `ota_0` 0x10000/0x1F0000 และ `ota_1` 0x200000/0x1F0000 (2,031,616 B ต่อ slot). `platformio.ini` ใช้ไฟล์นี้และเปิด `extra_scripts`; `scripts/post_upload_ota1.py` เขียน `firmware.bin` ลง `ota_1` หลัง upload ลง `ota_0` ทั้งคู่จึงเหมือนกัน. `10_SG_OTA.h` สร้าง AP `SDG-CYD-OTA`/password `12345678` ที่ `192.168.4.1`, endpoint `/update`, เช็ค `esp_ota_get_next_update_partition(nullptr)` กับ payload size ก่อน `Update.begin()`; hold IO35 0.8s set `otaExitRequested` และ `sgOtaExitMode()` clean exit/reboot. Build ใหม่: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432; headroom 277,184 B/slot.
+
+**English:** `partitions_ota.csv` defines `ota_0` 0x10000/0x1F0000 and `ota_1` 0x200000/0x1F0000 (2,031,616 B per slot). `platformio.ini` selects this table and enables `extra_scripts`; `scripts/post_upload_ota1.py` writes `firmware.bin` to `ota_1` after the USB write to `ota_0`, so both slots stay identical. `10_SG_OTA.h` creates the `SDG-CYD-OTA` AP (password `12345678`) at `192.168.4.1`, serves `/update`, checks `esp_ota_get_next_update_partition(nullptr)` against the payload size before `Update.begin()`, and uses a 0.8 s IO35 hold / `sgOtaExitMode()` clean exit/reboot. New build: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432; 277,184 B headroom per slot.
 
 ---
 

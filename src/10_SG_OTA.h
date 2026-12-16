@@ -33,6 +33,7 @@
 #include <WebServer.h>
 #include <Update.h>
 #include <esp_system.h>
+#include <esp_ota_ops.h>
 #include <lvgl.h>
 
 #include "00_SG_Config.h"
@@ -513,15 +514,29 @@ static void handleUpload() {
   sgWatchdogReset();
 
   switch (up.status) {
-    case UPLOAD_FILE_START:
+    case UPLOAD_FILE_START: {
       otaProgressPct = 0;
       otaFail = false;
       otaError[0] = '\0';
-      if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+
+      // Refuse a .bin larger than the next OTA slot before opening the update.
+      const size_t incoming = up.totalSize;
+      const esp_partition_t *nextPart = esp_ota_get_next_update_partition(nullptr);
+      const size_t slotSize = nextPart ? nextPart->size : 0U;
+      if (nextPart == nullptr) {
+        otaFail = true;
+        snprintf(otaError, sizeof(otaError), "NO OTA PARTITION");
+      } else if (incoming == 0U || incoming > slotSize) {
+        otaFail = true;
+        snprintf(otaError, sizeof(otaError), "BIN TOO BIG: %u > %u",
+                 (unsigned)incoming, (unsigned)slotSize);
+        Update.abort();
+      } else if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
         otaFail = true;
         snprintf(otaError, sizeof(otaError), "Update.begin: %u", (unsigned)Update.getError());
       }
       break;
+    }
 
     case UPLOAD_FILE_WRITE:
       if (!otaFail) {
@@ -621,6 +636,11 @@ static void otaTeardown() {
 // ==============================================================================
 namespace sgOtaWeb {
 
+// Request a clean exit/reboot from the OTA screen or IO35 hold.
+void exitPortal() {
+  if (otaActive) otaExitRequested = true;
+}
+
 // Called from Page 4 (OTA / WEB button) or the 0.8 s IO35 hold path.
 bool startPortal() {
   if (otaActive) return true;
@@ -685,12 +705,15 @@ void tick() {
     delay(OTA_REBOOT_DELAY_MS);
     esp_restart();
   }
-  // Allow the disabled-OTA overlay to exit/reboot without a web server.
+  if (!otaActive) return;
+
+  // Poll IO35 even when AP startup failed/disabled, so 0.8s hold exits/reboots.
+  otaPollExitButton();
+
   if (otaExitRequested) {
     otaTeardown();
     return;
   }
-  if (!otaActive) return;
   if (!otaServerUp) return;
 
   otaServer->handleClient();
@@ -711,8 +734,6 @@ void tick() {
   }
 
   if (otaFail) otaSetStatus(otaError, OTA_RED);
-
-  otaPollExitButton();
 }
 
 } // namespace sgOtaWeb
@@ -720,3 +741,6 @@ void tick() {
 // Backwards-compatible global entry points used by Page 4 / main.cpp.
 void sgOtaEnterMode() { (void)sgOtaWeb::startPortal(); }
 void sgOtaTask() { sgOtaWeb::tick(); }
+inline void sgOtaExitMode() {
+  if (otaModeActive()) sgOtaWeb::exitPortal();
+}

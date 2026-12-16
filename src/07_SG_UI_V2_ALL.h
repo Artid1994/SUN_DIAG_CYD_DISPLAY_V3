@@ -83,16 +83,6 @@ inline void refreshAuto() {
   else if (sLdrFiltered <= 60U) sAutoNight = true;
 }
 
-inline bool isDayLocked() {
-  switch (sgThemeMode) {
-    case 2: return true;   // DAY
-    case 1:
-    case 3:
-    case 4: return false;  // NIGHT / RACING / NEON
-    default: return !sAutoNight;
-  }
-}
-
 // Boot-Red minimalist palette (matches boot animation)
 constexpr uint32_t BOOT_BG           = 0x000000;
 constexpr uint32_t BOOT_CARD         = 0x111318;
@@ -104,66 +94,148 @@ constexpr uint32_t BOOT_DIM          = 0x9CA3AF;
 constexpr uint32_t BOOT_GREEN        = 0x00E676;
 constexpr uint32_t BOOT_AMBER        = 0xFFB800;
 
-// Theme modes: 0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON
-// Dark modes (0/1/3/4) share the boot-red look; DAY (2) stays white.
+// Theme modes: 0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON, 5=HRC
+// AUTO resolves to NIGHT/DAY from the LDR; explicit dark modes stay dark.
+inline uint8_t effectiveThemeMode() {
+  if (sgThemeMode == 0) return sAutoNight ? 1 : 2;
+  return sgThemeMode;
+}
+
+inline bool isDayLocked() {
+  if (sgThemeMode == 2) return true;
+  if (sgThemeMode == 0) return !sAutoNight;
+  return false;
+}
+
 inline lv_color_t bg() {
-  return sgThemeMode == 2 ? lv_color_hex(0xF1F5F9) : lv_color_hex(BOOT_BG);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x05070A);
+    case 2: return lv_color_hex(0xF1F5F9);
+    case 3: return lv_color_hex(0x000000);
+    case 4: return lv_color_hex(0x030712);
+    default: return lv_color_hex(0x06080E); // 5 = HRC
+  }
 }
 
 inline lv_color_t card() {
-  return sgThemeMode == 2 ? lv_color_hex(0xFFFFFF) : lv_color_hex(BOOT_CARD);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x0F131A);
+    case 2: return lv_color_hex(0xFFFFFF);
+    case 3: return lv_color_hex(0x111318);
+    case 4: return lv_color_hex(0x0B1324);
+    default: return lv_color_hex(0x101522); // 5 = HRC
+  }
 }
 
 inline lv_color_t cardSub() {
-  return sgThemeMode == 2 ? lv_color_hex(0xE2E8F0) : lv_color_hex(BOOT_CARD_SUB);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x1B2230);
+    case 2: return lv_color_hex(0xE2E8F0);
+    case 3: return lv_color_hex(0x242832);
+    case 4: return lv_color_hex(0x16223B);
+    default: return lv_color_hex(0x1C2538); // 5 = HRC
+  }
 }
 
 inline lv_color_t border() {
-  return sgThemeMode == 2 ? lv_color_hex(0xCBD5E1) : lv_color_hex(BOOT_BORDER);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x263042);
+    case 2: return lv_color_hex(0x94A3B8);
+    case 3: return lv_color_hex(0x3A1820);
+    case 4: return lv_color_hex(0x155E75);
+    default: return lv_color_hex(0x1D4ED8); // 5 = HRC
+  }
 }
 
 inline lv_color_t text() {
-  return sgThemeMode == 2 ? lv_color_hex(0x0F172A) : lv_color_hex(BOOT_TEXT);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0xF4F6FA);
+    case 2: return lv_color_hex(0x0F172A);
+    case 3: return lv_color_hex(0xF4F4F4);
+    case 4: return lv_color_hex(0xE0F2FE);
+    default: return lv_color_hex(0xFFFFFF); // 5 = HRC
+  }
 }
 
 inline lv_color_t dim() {
-  return sgThemeMode == 2 ? lv_color_hex(0x475569) : lv_color_hex(BOOT_DIM);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x94A3B8);
+    case 2: return lv_color_hex(0x475569);
+    case 3: return lv_color_hex(0x9CA3AF);
+    case 4: return lv_color_hex(0x67E8F9);
+    default: return lv_color_hex(0x93C5FD); // 5 = HRC
+  }
 }
 
 inline lv_color_t cyan() {
-  return sgThemeMode == 2 ? lv_color_hex(0x00839E) : lv_color_hex(BOOT_RED);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x38BDF8);
+    case 2: return lv_color_hex(0x0284C7);
+    case 3: return lv_color_hex(0xFF1638);
+    case 4: return lv_color_hex(0x00E5FF);
+    default: return lv_color_hex(0x38BDF8); // 5 = HRC
+  }
 }
 
 inline lv_color_t green() {
-  return sgThemeMode == 2 ? lv_color_hex(0x087A2D) : lv_color_hex(BOOT_GREEN);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x00E676);
+    case 2: return lv_color_hex(0x087A2D);
+    case 3: return lv_color_hex(0x00E676);
+    case 4: return lv_color_hex(0x00E676);
+    default: return lv_color_hex(0x00E676); // 5 = HRC
+  }
 }
 
 inline lv_color_t amber() {
-  return sgThemeMode == 2 ? lv_color_hex(0xB45309) : lv_color_hex(BOOT_AMBER);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0xFFB800);
+    case 2: return lv_color_hex(0xB45309);
+    case 3: return lv_color_hex(0xFFD21F);
+    case 4: return lv_color_hex(0xFFB800);
+    default: return lv_color_hex(0xFFB800); // 5 = HRC
+  }
 }
 
 inline lv_color_t yellow() { return amber(); }
 
 inline lv_color_t red() {
-  return sgThemeMode == 2 ? lv_color_hex(0xC51616) : lv_color_hex(BOOT_RED);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0xFF2A3C);
+    case 2: return lv_color_hex(0xC51616);
+    case 3: return lv_color_hex(0xFF1638);
+    case 4: return lv_color_hex(0xFF2A5F);
+    default: return lv_color_hex(0xE60012); // 5 = HRC
+  }
 }
 
 inline lv_color_t alert() {
-  if (sgThemeMode == 2) return lv_color_hex(0xB45309);
-  return lv_color_hex(BOOT_RED);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0xFF8A00);
+    case 2: return lv_color_hex(0xD97706);
+    case 3: return lv_color_hex(0xFF8A00);
+    case 4: return lv_color_hex(0xFF8A00);
+    default: return lv_color_hex(0xFF8A00); // 5 = HRC
+  }
 }
 
 inline lv_color_t accent() {
-  if (sgThemeMode == 2) return lv_color_hex(0x0F766E);
-  return lv_color_hex(BOOT_RED);
+  switch (effectiveThemeMode()) {
+    case 1: return lv_color_hex(0x38BDF8);
+    case 2: return lv_color_hex(0x0F766E);
+    case 3: return lv_color_hex(0xFF1638);
+    case 4: return lv_color_hex(0x00E676);
+    default: return lv_color_hex(0xE60012); // 5 = HRC
+  }
 }
 
 inline bool paletteChanged() {
   static bool init = false;
   static uint32_t last = 0;
-  const uint32_t sig = bg().full * 7u + card().full * 13u + text().full * 31u +
-                       dim().full * 37u + cyan().full * 41u + green().full * 43u +
-                       amber().full * 47u + red().full * 53u;
+  const uint32_t sig = bg().full * 7u + card().full * 13u + cardSub().full * 17u +
+                       border().full * 19u + text().full * 23u + dim().full * 29u +
+                       cyan().full * 31u + green().full * 37u + amber().full * 41u +
+                       red().full * 43u + alert().full * 47u + accent().full * 53u;
   if (!init) { last = sig; init = true; return false; }
   if (sig == last) return false;
   last = sig;
@@ -607,7 +679,7 @@ inline void build(lv_obj_t *root) {
   // ---- Full-width tapered RPM bar: x=6,y=4,w=308,h=38 (no top bar) ------
   lv_obj_t *rpmCard = p1Card(root, 6, 4, 308, 38, sgThemeV3::border(), nullptr);
   lv_obj_set_style_radius(rpmCard, 2, LV_PART_MAIN);
-  sgThemeV3::rect(rpmCard, 0, 0, 308, 2, lv_color_hex(0xFF1638),
+  sgThemeV3::rect(rpmCard, 0, 0, 308, 2, sgThemeV3::accent(),
                   LV_OPA_COVER, 2);
   sgThemeV3::label(rpmCard, "RPM", 8, 2, 30, sgThemeV3::dim(),
                    &lv_font_montserrat_10);
@@ -619,7 +691,7 @@ inline void build(lv_obj_t *root) {
     const int x = 9 + i * 10;
     const int h = 8 + (i * 12) / 29;
     sRpmSeg[i] = sgThemeV3::rect(rpmCard, x, 36 - h, 8, h,
-                                lv_color_hex(0x242832), LV_OPA_COVER, 1);
+                                sgThemeV3::cardSub(), LV_OPA_COVER, 1);
   }
 
   // ---- Left column: AFR (x=6,y=46,w=76,h=142) ---------------------------
@@ -760,11 +832,11 @@ inline void update(uint32_t now) {
 
   const int litSegs = (int)constrain((uint32_t)rpm * 30UL / maxRpm, 0UL, 30UL);
   for (int i = 0; i < 30; ++i) {
-    lv_color_t c = lv_color_hex(0xF4F4F4);
+    lv_color_t c = sgThemeV3::text();
     if (i >= 20) c = lv_color_hex(0xFFB800);
     if (i >= 26) c = lv_color_hex(0xFF1638);
     lv_obj_set_style_bg_color(sRpmSeg[i],
-                             i < litSegs ? c : lv_color_hex(0x242832), LV_PART_MAIN);
+                             i < litSegs ? c : sgThemeV3::cardSub(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(sRpmSeg[i], LV_OPA_COVER, LV_PART_MAIN);
   }
 
@@ -833,7 +905,9 @@ inline void update(uint32_t now) {
                                                   : sgThemeV3::text());
   }
   lv_obj_set_style_bg_color(sTempCard,
-                           tempAlert ? lv_color_hex(0x3A0A10) : sgThemeV3::card(),
+                           tempAlert ? (sgThemeV3::isDayLocked() ? lv_color_hex(0xB91C1C)
+                                                     : lv_color_hex(0x3A0A10))
+                      : sgThemeV3::card(),
                            LV_PART_MAIN);
   lv_obj_set_style_bg_color(sTempAccent, sgThemeV3::border(), LV_PART_MAIN);
   lv_obj_set_style_bg_color(sTempPill,
@@ -1589,6 +1663,8 @@ static const char *p4ThemeText() {
     case 1: return sgLanguageThai() ? "มืด" : "NIGHT";
     case 2: return sgLanguageThai() ? "สว่าง" : "DAY";
     case 3: return sgLanguageThai() ? "เรซ" : "RACING";
+    case 4: return sgLanguageThai() ? "นีออน" : "NEON";
+    case 5: return "HRC";
     default: return sgLanguageThai() ? "นีออน" : "NEON";
   }
 }
@@ -1902,7 +1978,7 @@ static void p4CycleSetting(int idx) {
       sgSettingsQueueSave();
       break;
     case 2:
-      sgThemeMode = (uint8_t)((sgThemeMode + 1U) % 5U);
+      sgThemeMode = (uint8_t)((sgThemeMode + 1U) % 6U);
       sgSettingsQueueSave();
       break;
     case 3:
@@ -3238,8 +3314,10 @@ void update(uint32_t now) {
   setText(sStateText, stateText);
   if (styleDue) {
     setBgColor(sStatePill, stateColor);
-    setTextColor(sStateText, (sState == DONE || sState == ARMED)
-        ? lv_color_hex(0x000000) : lv_color_hex(0xF4F4F4));
+    setTextColor(sStateText,
+        sgThemeV3::isDayLocked() ? lv_color_hex(0xFFFFFF)
+        : ((sState == DONE || sState == ARMED) ? lv_color_hex(0x000000)
+                                              : lv_color_hex(0xF4F4F4)));
   }
 
   if (sTopRecord > 0.0f) snprintf(text, sizeof(text), "%.0f", sTopRecord);

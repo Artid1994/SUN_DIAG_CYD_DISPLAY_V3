@@ -58,7 +58,7 @@ void sgSettingsLoad() {
   if (sgBrightnessMode > SG_BL_MANUAL_LEVEL_MAX) sgBrightnessMode = 0;
 
   sgThemeMode = sgPrefs.getUChar("theme", 0);
-  if (sgThemeMode > 4) sgThemeMode = 0;
+  if (sgThemeMode > 5) sgThemeMode = 0;
 
   sgLanguage = sgPrefs.getUChar("lang", SG_LANG_THAI);
   if (sgLanguage > SG_LANG_THAI) sgLanguage = SG_LANG_ENGLISH;

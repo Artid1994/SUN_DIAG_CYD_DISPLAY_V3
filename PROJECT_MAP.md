@@ -1,9 +1,9 @@
 # SUN DIAG CYD DISPLAY V3 — Code Index & Line Map
 
-> บันไดดูไฟล์/ส่วนโค้ดสำหรับ `SUN_DIAG_CYD_DISPLAY_V3` เวอร์ชัน `v3.2.0-stable` (commit `4c611b3`)  
+> บันไดดูไฟล์/ส่วนโค้ดสำหรับ `SUN_DIAG_CYD_DISPLAY_V3` เวอร์ชัน `v3.2.0-stable` (sync commit; hash ใน root `PROJECT_MAP.md`)
 > Bilingual Thai/Engineering code index and line map for `SUN_DIAG_CYD_DISPLAY_V3`.
 
-All line numbers below are measured from the working tree at `v3.2.0-stable` / commit `4c611b3` (`wc -l`, `grep -n`). If the tree changes, re-measure with `wc -l src/*.h src/*.cpp` and the `[SEC-…]`/`grep -n` anchors; do not rely on this document alone.
+All line numbers below are measured from the working tree at the theme/OTA sync commit (`v3.2.0-stable`, hash in root `PROJECT_MAP.md`; `wc -l`, `grep -n`). If the tree changes, re-measure with `wc -l src/*.h src/*.cpp` and the `[SEC-…]`/`grep -n` anchors; do not rely on this document alone.
 
 ---
 
@@ -13,7 +13,7 @@ All line numbers below are measured from the working tree at `v3.2.0-stable` / c
 SUN_DIAG_CYD_DISPLAY_V3/
 ├── README.md                                  (this project's Thai/English overview)
 ├── PROJECT_MAP.md                             (this code index / line map)
-├── platformio.ini                             (80 lines; esp32dev, huge_app partition reference, LVGL/NimBLE deps)
+├── platformio.ini                             (80 lines; esp32dev, partitions_ota, LVGL/NimBLE deps)
 ├── partitions_ota.csv                         (4 lines; tracked nvs/otadata/ota_0/ota_1 partition table)
 ├── .gitignore                                 (build artifacts, logs, backups ignored)
 ├── scripts/
@@ -32,9 +32,9 @@ SUN_DIAG_CYD_DISPLAY_V3/
 │   ├── 07E_SG_Page5_Drag_V2.h                 (2 lines; stub/include)
 │   ├── 07F_SG_Page6_AfLog_V2.h                (772 lines; AF LOG matrix Page 6)
 │   ├── 07_SG_UI.h                             (2,223 lines; LVGL theme/driver/page wrappers)
-│   ├── 07_SG_UI_V2_ALL.h                      (3,329 lines; Pages 1–5 UI + page lock/DTC setup)
+│   ├── 07_SG_UI_V2_ALL.h                      (3,407 lines; Pages 1–5 UI + page lock/DTC setup)
 │   ├── 09_SG_Input.h                          (861 lines; button/touch, page lock, auto DTC task)
-│   ├── 10_SG_OTA.h                            (721 lines; OTA guard/page/portal code; runtime off)
+│   ├── 10_SG_OTA.h                            (745 lines; OTA guard/page/portal code; dual-slot enabled)
 │   ├── 11_SG_Backlight.h                      (189 lines; backlight/LDR helper)
 │   ├── 12_SG_NVStorage.h                      (283 lines; settings defaults/load/save/factory reset)
 │   ├── 13_SG_Timings.h                        (67 lines; timing constants)
@@ -71,7 +71,7 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 
 | File / ไฟล์ | Lines | Role / บทบาท |
 |---|---:|---|
-| `src/00_SG_Config.h` | 347 | Version/build policy, OTA partition flag, pins, backlight/LDR/button config, timeouts; `SG_FIRMWARE_VERSION` 60–70, `SG_ENABLE_OTA_PARTITION` 78–79, pins 95–147 |
+| `src/00_SG_Config.h` | 347 | Version/build policy, `SG_ENABLE_OTA_PARTITION` 79, pins, backlight/LDR/button config, timeouts; `SG_FIRMWARE_VERSION` 60–70, pins 95–147 |
 | `src/01A_SG_VehicleData.h` | 45 | Vehicle data structs/profile inputs |
 | `src/01_SG_Model.h` | 304 | Page enum 3–10, `SG_PAGE_COUNT=6`, connection health, profiles, value IDs, `GaugeSettings`/globals 210–304; `sgGaugeSettings` at 219 |
 | `src/02_SG_BleClient.h` | 680 | BLE client/parser/notifier; `sgBleParseJsonLine` 131–350, notify callback 351, scan 431, connect 449, send 513, reset ECU 529, reset all 576, begin 584, task 596–646, disconnect 647–667 |
@@ -81,15 +81,15 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 | `src/07E_SG_Page5_Drag_V2.h` | 2 | Stub that includes the real Page 5 implementation |
 | `src/07F_SG_Page6_AfLog_V2.h` | 772 | AF LOG matrix: mode enum, `AfCell`, capture, follow/highlight, build/update/teardown |
 | `src/07_SG_UI.h` | 2,223 | LVGL theme/driver and page wrapper; `sgLvBuildPage` 1323–1391, `sgLvUpdateCommon` 1393+ |
-| `src/07_SG_UI_V2_ALL.h` | 3,329 | Pages 1–5 UI, theme, calibration, settings, page lock, setup/DTC/OTA helpers; see §3 |
-| `src/09_SG_Input.h` | 861 | Input/button/touch/hold, page lock gate, auto DTC task; `sgSetPage` 214–252, `sgSetPageUnlocked` 254–258, `sgAutoDtcTask` 702–716, `sgButtonTask` 718–861 |
-| `src/10_SG_OTA.h` | 721 | OTA portal/handler code; guarded/disabled at runtime |
+| `src/07_SG_UI_V2_ALL.h` | 3,407 | Pages 1–5 UI, 6-mode theme (0–5), calibration, settings, page lock, OTA declarations; see §3 |
+| `src/09_SG_Input.h` | 861 | Input/button/touch/hold, page lock gate, auto DTC task; `sgSetPage` 214–252, `sgAutoDtcTask` 702–716, `sgButtonTask` 718–861 |
+| `src/10_SG_OTA.h` | 745 | Dual-slot OTA guard/portal; size pre-check, IO35 0.8 s exit, `sgOtaExitMode`; `ota_poll` at 711 |
 | `src/11_SG_Backlight.h` | 189 | Backlight/LDR helper; dead wrapper removed |
-| `src/12_SG_NVStorage.h` | 283 | `sgauge_cfg` defaults/load/save/factory reset; `sgSettingsLoad` 47+, `sgFactoryResetAllSettings` 235–260 |
+| `src/12_SG_NVStorage.h` | 283 | `sgauge_cfg` defaults/load/save/factory reset; `sgSettingsLoad` 47+, sanitize `theme` 60–61, saves 131/179, factory reset 235–260 |
 | `src/13_SG_Timings.h` | 67 | Timing constants |
 | `src/15_SG_Watchdog.h` | 58 | Watchdog |
-| `src/16_SG_Language.h` | 386 | Languages/text, `SgFuelType`, `sgFuelScaledAfr()` 220–223, DTC action page |
-| `src/17_SG_BootSlot.h` | 25 | Boot slot/OTA policy; OTA disabled |
+| `src/16_SG_Language.h` | 386 | Languages/text, `SgFuelType`, `sgThemeMode` 226, `sgFuelScaledAfr()` 220–223, DTC action page |
+| `src/17_SG_BootSlot.h` | 25 | Boot slot/OTA policy; enabled via `SG_ENABLE_OTA_PARTITION 1` |
 | `src/21_SG_FontThai14.cpp` | 798 | Thai font asset — policy-excluded; count only |
 | `src/22_SG_FontSpeed64.c` | 1,398 | 64 px speed font — policy-excluded; count only |
 | `src/23_SG_DTC_Database.h` | 217 | DTC definitions EN/TH, Thai formatter, 160-byte caller contract, UTF-8-safe truncation, `UNKNOWN DTC`/raw parsing |
@@ -97,9 +97,9 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 | `src/26_SG_UX_Adjustments.h` | 32 | UX tweaks; `#undef`/`#define` consistency |
 | `src/lv_conf.h` | 141 | LVGL 8.3.11 configuration |
 | `src/main.cpp` | 320 | Includes/setup/loop/touch/backlight/BLE/DTC/input calls; `setup()` 184–221, `loop()` 222–297 |
-| `platformio.ini` | 80 | Build env/partition/LDFF/lib deps |
-| `partitions_ota.csv` | 4 | Dual-slot/otadata partition table (OTA runtime disabled) |
-| `scripts/post_upload_ota1.py` | 24 | Post-upload helper |
+| `platformio.ini` | 80 | Build env/partition/LDFF/lib deps; `partitions_ota.csv`, `extra_scripts` |
+| `partitions_ota.csv` | 4 | Dual-slot/otadata partition table (`ota_0` 0x10000/0x1F0000; `ota_1` 0x200000/0x1F0000) |
+| `scripts/post_upload_ota1.py` | 24 | Post-upload helper: mirrors `firmware.bin` to `ota_1` at 0x200000 |
 | `tools/make_assets_v3.py` | 120 | Asset generation helper |
 | `tools/verify_assets_v3.py` | 38 | Asset verification helper |
 | `lib/BLE_Legacy/src/*` | 60 tracked files | Vendored legacy BLE library |
@@ -111,72 +111,70 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 
 ## 3. `07_SG_UI_V2_ALL.h` — Detailed Line Map / แผนรายละเอียด
 
-File: **3,329 lines**.
+File: **3,407 lines**.
 
 ### Header / ส่วนหัว
 - Lines **1–50**: includes/macros/policy.
-- Lines **51–417**: `[SEC-01]`.
-- Lines **418–883**: `[SEC-02]`.
-- Lines **884–1183**: `[SEC-03]`.
-- Lines **1184–1414**: `[SEC-04]`.
-- Lines **1415–2441**: `[SEC-05]`.
-- Lines **2442–3329**: `[SEC-06]`.
+- Lines **51–489**: `[SEC-01]`.
+- Lines **490–957**: `[SEC-02]`.
+- Lines **958–1257**: `[SEC-03]`.
+- Lines **1258–1488**: `[SEC-04]`.
+- Lines **1489–2517**: `[SEC-05]`.
+- Lines **2518–3407**: `[SEC-06]`.
 
 **ไทย/English:** Header TOC (lines 9–14) is stale; these measured `[SEC]` ranges are authoritative.
 
 ### `sgThemeV3` / ธีมและ UI พื้นฐาน
-- Namespace **53–417** (`sgThemeV3`).
-- `refreshAuto()` **74**, `isDayLocked()` **86**.
-- Color palette **109–161**; `refresh()` **173**.
+- Namespace **53–489** (`sgThemeV3`).
+- `effectiveThemeMode()` **99**, `isDayLocked()` **104**, color palette **109–229**, `paletteChanged()` **232**, `refresh()` **245**.
 - Widgets **178–314** (page/card/header/bar widgets).
-- `sgBannerPaint()` **316**, `sgBannerAttach()` **365**.
-- `sgSmartHealthBannerUpdate()` **389**.
-- `sgRequestPage()` **393** (queues page).
-- `sgSwipeHandler()` **408** (swipe detection/forward to pages).
+- `sgBannerPaint()` **388**, `sgBannerAttach()` **437**.
+- `sgSmartHealthBannerUpdate()` **461**.
+- `sgRequestPage()` **465** (queues page).
+- `sgSwipeHandler()` **480** (swipe detection/forward to pages).
 - `sgUiShowNoticeText()` **40**; `sgUiShowNotice()` **41** (prototype/body as used by page code).
 - `sgPageLockBypass` / page-lock notification helpers are in `09_SG_Input.h`, not this file.
 
 ### `[SEC-02] Page 1 — GAUGE` / หน้า 1 GAUGE
-- Namespace `sgPage1V2` **428–886**.
-- Calibration/modal: **472–553**.
-- `build()` **596**, `update()` **738**, reload/save **879**.
-- Teardown/cleanup **555**.
+- Namespace `sgPage1V2` **500–957**.
+- Calibration/modal: **536–617**.
+- `build()` **668**, `update()` **810**, reload/save **949**.
+- Teardown/cleanup **627**.
 
 ### `[SEC-03] Page 2 — LIVE 18` / หน้า 2 LIVE 18
-- Namespace `sgPage2V2` **887–1186**.
-- Helpers/formatters **918–991**.
-- Teardown **992**, `build()` **1005**, `update()` **1063**.
-- AFR display uses scaled `afrDisplay` in warn/crit blocks **1153–1175** (with `07_SG_UI_V2_ALL.h` AFR alert handling).
+- Namespace `sgPage2V2` **961–1257**.
+- Helpers/formatters **990–1055**.
+- Teardown **1066**, `build()` **1079**, `update()` **1137**.
+- AFR display uses scaled `afrDisplay` in warn/crit blocks **1185–1207** (with `07_SG_UI_V2_ALL.h` AFR alert handling).
 
 ### `[SEC-04] Page 3 — DTC DIAG` / หน้า 3 DTC DIAG
-- Namespace `sgPage3V2` **1187–1412**.
-- Helpers/read/clear helpers **1206–1286**.
-- Teardown **1287**, `build()` **1296**, `update()` **1338**; Thai formatter/`sg_font_thai_14`/160-byte buffers inside `update()` **1338–1412**.
-- `sgOtaWeb` namespace **1424** (at SEC-05 boundary).
+- Namespace `sgPage3V2` **1261–1487**.
+- Helpers/read/clear helpers **1286–1359**.
+- Teardown **1361**, `build()` **1370**, `update()` **1412**; Thai formatter/`sg_font_thai_14`/160-byte buffers inside `update()` **1412–1487**.
+- `sgOtaWeb` namespace **1498** (at SEC-05 boundary).
 
 ### Page 3 — Thai DTC Diagnostics / หน้า 3 — DTC แบบไทย
-- `sgPage3V2` **1187–1412**; `update()` **1338–1412** uses `&sg_font_thai_14`, `char list[P3_MAX_LINES * 160 + 1]` and `formatted[160]`.
+- `sgPage3V2` **1261–1487**; `update()` **1412–1487** uses `&sg_font_thai_14`, `char list[P3_MAX_LINES * 160 + 1]` and `formatted[160]`.
 - `src/23_SG_DTC_Database.h` **217 lines**: 42 entries / 25 unique Honda `MAIN-SUB` codes; `sgDtcTruncateUtf8()` at **95**, lookup at **160–169**, `sgDtcFormatLine()` at **191–217**.
 - `sgDtcFormatLine()` accepts both `"UNKNOWN DTC"` and raw C2 code strings, emits `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`, and falls back to `รหัสไม่ทราบชนิด`.
 - 42/42 current entries: zero `...` truncation, zero broken UTF-8, max 287.1 px width < 300 px; Thai empty/BLE states are included (`ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, etc.).
 - Safety locks (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) remain unchanged.
 
 ### `[SEC-05] Page 4 — SETTINGS` / หน้า 4 SETTINGS
-- Page 4 namespace `sgPage4V2` **1428–2171**.
-- Page 4 helpers/events **1443–1961**; teardown **1479**, update declaration **1619**, toast **1621–1650**, lock/helpers **1652–1693**, event handlers **1694–1800**, theme/action **1800–1961**.
-- `build()` **1962**, `update()` **2067**, `onTap()` **2121**, `holdPreview()` **2128**, `onLongPress()` **2159–2171**.
-- `sgHoldOverlayV2` **2181–2441**: hide **2200**, build **2208**, apply **2263**, update **2283**.
-- Forward declaration `namespace sgPage5V2` **2176–2179** (not the implementation).
+- Page 4 namespace `sgPage4V2` **1502–2251**.
+- Page 4 helpers/events **1504–2251**; teardown **1553**, `update()` declaration **1695**, `p4ThemeText()` **1660** (`case 5` HRC), event handlers **1694–1800**, `p4Action()` **1907**, `p4CycleSetting()` **1966**, `build()` **2038**, `update()` **2143**, `onTap()` **2197**, `onLongPress()` **2235**.
+- `sgOtaWeb` declarations **1498–1501**; definitions live in `10_SG_OTA.h` (`sgOtaEnterMode` **742**, `sgOtaTask` **743**, `sgOtaExitMode` **744–746**). Page 4 action `idx 11` (`P4_ROWS+3`) calls `sgSettingsQueueSave()` + `sgSettingsFlushTask(true)` + `sgOtaWeb::startPortal()` at **1962**.
+- `sgHoldOverlayV2` **2257–2517**: hide **2276**, build **2284**, apply **2339**, update **2359**.
+- Forward declaration `namespace sgPage5V2` **2252–2255** (not the implementation).
+- 6-mode theme: `effectiveThemeMode()` **99**, `isDayLocked()` **104**, `paletteChanged()` **232**, brightness cycle `% 6U` at **1038** and **1977**; `p4ThemeText()` maps 0–5, `case 5: "HRC"` at **1667**.
 
 ### `[SEC-06] Page 5 — GPS DRAG` / หน้า 5 GPS DRAG
-- `sgPage5SwipeHandler()` **2451**.
-- Implementation namespace `sgPage5V2` **2461–3329**.
-- NVS keys **2463–2471** (`NVS_NS="sgauge_cfg"`; `drag_top_spd`, `drag_best_60`, `drag_best_100`, `drag_top_rpm`, `drag_top_afr`, `drag_best_201`, `drag_best_trap`).
-- Widgets/palette **2474–2622**.
-- Record load/flush **2625–2705**, clear **2705**, flush helpers **2688–2703**.
-- Hold claim **2803**, `handleHold()` **2810**, `backgroundTick()` **2834–3022**.
-- Top bar/status **3023–3095**, teardown **3082**, `build()` **3096**, `update()` **3192**, `init()` **3327**.
-- `flushPending()` is intended for `loop()`/manual calls, not LVGL timers or BLE callbacks (see comment at 2683–2687).
+- `sgPage5SwipeHandler()` **2527**.
+- Implementation namespace `sgPage5V2` **2537–3407**.
+- `NVS_NS = "sgauge_cfg"` **2540**; drag keys are loaded/saved in the Page 5 block (same `sgauge_cfg` namespace).
+- Hold claim/handle: `handleHold()` **2886**; `backgroundTick()` **2910**.
+- Top bar/status **3023–3095**, teardown **3158**, `build()` **3172**, `update()` **3268**, `init()` **3405**.
+- `flushPending()` is intended for `loop()`/manual calls, not LVGL timers or BLE callbacks (see comment at **2683–2687**).
 
 **ไทย/English:** ขีดเส้น/ช่วง `[SEC]` ใช้กำหนดหน้า/ฟีเจอร์ ไม่ใช่ `07E` (stub) หรือ `07F` (Page 6)  
 **English:** Use the `[SEC]` ranges as the canonical page/feature boundaries; `07E` is a stub and `07F` is Page 6.
@@ -199,13 +197,14 @@ File: **3,329 lines**.
 | `sgSmartHealthTask` | `25_SG_SmartHealth.h` | 74–199 | Health/banner with dynamic settings thresholds |
 | `sgLvBuildPage` | `07_SG_UI.h` | 1323–1391 | Page wrapper dispatch |
 | `sgLvUpdateCommon` | `07_SG_UI.h` | 1393+ | Common LVGL update |
-| `sgThemeV3` | `07_SG_UI_V2_ALL.h` | 53–417 | Theme/palette/banner/request/swipe |
-| `sgPage1V2` | `07_SG_UI_V2_ALL.h` | 428–886 | GAUGE |
-| `sgPage2V2` | `07_SG_UI_V2_ALL.h` | 887–1186 | LIVE 18 |
-| `sgPage3V2` | `07_SG_UI_V2_ALL.h` | 1187–1412 | DTC Thai formatting / 160-byte UTF-8 |
-| `sgPage4V2` | `07_SG_UI_V2_ALL.h` | 1428–2171 | SETTINGS |
-| `sgPage5V2` | `07_SG_UI_V2_ALL.h` | 2461–3329 | GPS DRAG |
-| `sgHoldOverlayV2` | `07_SG_UI_V2_ALL.h` | 2181–2441 | Page 5/hold overlay |
+| `sgThemeV3` | `07_SG_UI_V2_ALL.h` | 53–489 | Theme/palette/banner/request/swipe; 6-mode effective mode 99, DAY gate 104, palette hash 232 |
+| `sgPage1V2` | `07_SG_UI_V2_ALL.h` | 500–957 | GAUGE; build 668, update 810 |
+| `sgPage2V2` | `07_SG_UI_V2_ALL.h` | 961–1257 | LIVE 18; build 1079, update 1137 |
+| `sgPage3V2` | `07_SG_UI_V2_ALL.h` | 1261–1487 | DTC Thai formatting / 160-byte UTF-8; build 1370, update 1412 |
+| `sgPage4V2` | `07_SG_UI_V2_ALL.h` | 1502–2251 | SETTINGS; build 2038, update 2143, OTA action 1962 |
+| `sgPage5V2` | `07_SG_UI_V2_ALL.h` | 2537–3407 | GPS DRAG; build 3172, update 3268, init 3405 |
+| `sgHoldOverlayV2` | `07_SG_UI_V2_ALL.h` | 2257–2517 | Page 5/hold overlay; hide 2276, build 2284, apply 2339 |
+| `sgOtaEnterMode` / `sgOtaTask` / `sgOtaExitMode` | `10_SG_OTA.h` | 742–746 | OTA portal entry/tick/clean exit; `exitPortal()` 640 |
 | `sgDtcTruncateUtf8` / `sgDtcFormatLine` | `src/23_SG_DTC_Database.h` | 95–217 | Thai formatter, 160-byte caller contract, UTF-8-safe truncation, `UNKNOWN DTC`/raw parsing |
 | `07F_SG_Page6_AfLog_V2.h` | `src/07F_...` | 1–772 | AF LOG Page 6 |
 
@@ -216,14 +215,14 @@ File: **3,329 lines**.
 
 ## 5. NVS Key Reference / ตารางค่า NVS
 
-All settings/drag values are in namespace **`sgauge_cfg`** (`V2_NVS_NS`, `07_SG_UI_V2_ALL.h:430`; `NVS_NS`, line 2462). There is **no separate `sgauge_drag` namespace** in this tree — drag keys live in `sgauge_cfg`.
+All settings/drag values are in namespace **`sgauge_cfg`** (`V2_NVS_NS`, `07_SG_UI_V2_ALL.h:502`; `NVS_NS`, line **2540**). There is **no separate `sgauge_drag` namespace** in this tree — drag keys live in `sgauge_cfg`.
 
 ### `12_SG_NVStorage.h` (general settings)
 
 | Key | Type | Default | Write |
 |---|---|---:|---|
 | `bright` | uint8 | 0 AUTO / 1–5 fixed | Page 4 |
-| `theme` | uint8 | 0 AUTO, 1 NIGHT, 2 DAY | Page 4 |
+| `theme` | uint8 | 0 AUTO, 1 NIGHT, 2 DAY, 3 RACING, 4 NEON, 5 HRC (0–5) | Page 4 |
 | `lang` | uint8 | 0 TH, 1 EN | Page 4 |
 | `page_lock` | bool | false | Page 4 |
 | `auto_dtc` | bool | true | Page 4 |
@@ -248,7 +247,7 @@ All settings/drag values are in namespace **`sgauge_cfg`** (`V2_NVS_NS`, `07_SG_
 
 ### `07_SG_UI_V2_ALL.h` Page 5 keys
 
-Same namespace, `NVS_NS = "sgauge_cfg"` (line 2462). Load/save/clear at **2621–2712**; `flushPending()` at **2686** is manual/loop-driven with a 2 s delay; `takeFlushForce()` at **2697** is used at 201 m finish. `clearRecords()` removes all seven drag keys.
+Same namespace, `NVS_NS = "sgauge_cfg"` (line 2540). Load/save/clear at **2708–2812**; `flushPending()` at **2786** is manual/loop-driven with a 2 s delay; `takeFlushForce()` at **2797** is used at 201 m finish. `clearRecords()` removes all seven drag keys.
 
 **ไทย/English:** หน้า 5 เขียน NVS แบบ batch + delay 2 วิ เพื่อลดการเขียน Flash; `takeFlushForce()` บังคับเขียนทันทีเมื่อจบ 201 m  
 **English:** Page 5 batches NVS writes with a 2 s delay; `takeFlushForce()` forces a write at 201 m finish.
@@ -274,11 +273,19 @@ Same namespace, `NVS_NS = "sgauge_cfg"` (line 2462). Load/save/clear at **2621�
 3. `25_SG_SmartHealth.h` must read settings with fallbacks; Pages 1/2 use scaled AFR via `sgFuelScaledAfr()`.
 4. Rebuild and test with ECT/AFR values just above/below thresholds; verify no stale page value.
 
-### Future Wi-Fi OTA partition
-1. Create/update a partition CSV (e.g. `huge_app.csv` or dual-slot) and set `board_build.partitions` in `platformio.ini`.
-2. Enable `SG_ENABLE_OTA_PARTITION` and `17_SG_BootSlot`/boot-slot logic; verify `10_SG_OTA.h` guards and `main.cpp` OTA entry.
-3. Build/upload normally, then test boot slot and `ota_0`/`ota_1`; do not enable OTA in a build that needs the old bootloader/partition layout.
-4. This recipe is for future work; the current build leaves OTA/boot-slot locked off.
+### 6-Mode Theme Cycle / ธีม 6 โหมด
+1. Page 4 uses `p4ThemeText()` / `p4CycleSetting()`; the runtime enum is 0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON, 5=HRC.
+2. `12_SG_NVStorage.h` clamps `sgThemeMode` to `0–5` and persists `theme`; `07_SG_UI_V2_ALL.h` uses `effectiveThemeMode()` / `isDayLocked()` / `paletteChanged()`.
+3. `DAY` high-contrast branches (`0xB91C1C` warning, `0xF4F4F4`/`0xFFFFFF` text by context) are active on Pages 1–5; `HRC` maps to the dark theme plus Page 5 accent strips.
+4. Rebuild and test AUTO/NIGHT/DAY/RACING/NEON/HRC, including palette rebuild and brightness cycle.
+
+### Active Dual-Slot Wi-Fi Web OTA
+1. `partitions_ota.csv` must stay the active table: `board_build.partitions = partitions_ota.csv`; `ota_0` 0x10000/0x1F0000 and `ota_1` 0x200000/0x1F0000 (2,031,616 B each).
+2. `SG_ENABLE_OTA_PARTITION 1` enables `17_SG_BootSlot.h` boot-slot locking; `10_SG_OTA.h` guards `/update` and the `SDG-CYD-OTA` AP.
+3. `platformio.ini` must enable `extra_scripts = post:scripts/post_upload_ota1.py`; the script mirrors `firmware.bin` to `ota_1` at 0x200000 after the USB write to `ota_0`.
+4. `/update` must check `esp_ota_get_next_update_partition(nullptr)` and the incoming size before `Update.begin()`; abort with `BIN TOO BIG` / `NO OTA PARTITION` instead of overflowing.
+5. Keep the 0.8 s IO35 hold in `10_SG_OTA.h` before the `!otaServerUp` check, and keep `sgOtaExitMode()` linked (`10` defines it; `07`/`09` only forward-declare it).
+6. Build/upload to `/dev/ttyUSB0`, verify both slot readbacks have identical SHA256, and capture serial for `[BOOT] locked current partition`, `[HB] loop ok`, and zero panics.
 
 **ไทย/English:** การแก้อันตราย (alerts/OTA/page lock) ต้อง rebuild+upload+serial ไม่ใช่แค่ build; เก็บ backup ก่อนแก้  
 **English:** For alert/OTA/page-lock changes, rebuild/upload/verify serial, and back up before edits.
@@ -290,4 +297,4 @@ Same namespace, `NVS_NS = "sgauge_cfg"` (line 2462). Load/save/clear at **2621�
 - Large font/asset files (`21_*`, `22_*`, `src/assets/07B_*`, `07C_*`) are counted by lines/size only; content is not read/reproduced.
 - `07E_SG_Page5_Drag_V2.h` is a 2-line stub; Page 5 is in `07_SG_UI_V2_ALL.h`.
 - The page enum has six values (0–5) including AF LOG, but the primary user-facing guide covers five pages (1–5); Page 6 is advanced.
-- Build numbers are from the `v3.2.0-stable` build: Flash 1,689,275/3,145,728 (53.7%), RAM 80,592/327,680 (24.6%), image 1,693,955 B, uploaded 1,694,112 B.
+- Build numbers are from the theme/OTA sync commit: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432 B; both OTA slots readback identical (277,184 B headroom each).

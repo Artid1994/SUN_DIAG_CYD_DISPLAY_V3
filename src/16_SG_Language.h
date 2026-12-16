@@ -222,7 +222,7 @@ inline float sgFuelScaledAfr(float gasolineAfr) {
   return gasolineAfr * (SG_FUEL_STOICH_MAP[fuel] / 14.7f);
 }
 
-// 0=AUTO, 1=NIGHT, 2=DAY
+// 0=AUTO, 1=NIGHT, 2=DAY, 3=RACING, 4=NEON, 5=HRC
 uint8_t sgThemeMode = 0;
 bool sgDayThemeActive = false;
 bool sgSettingSaveCountdownActive = false;
