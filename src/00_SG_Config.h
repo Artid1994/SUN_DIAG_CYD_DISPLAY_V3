@@ -76,7 +76,7 @@ enum SgFontSize : uint8_t {
 #define SG_BASE_SOURCE          "SUN DIAG GAUGE v1.0.0.1 stable candidate safe core"
 
 // OTA partition policy: 0 = disable Wi-Fi AP OTA and boot-slot locking (3MB V3)
-#define SG_ENABLE_OTA_PARTITION 1
+#define SG_ENABLE_OTA_PARTITION 0
 
 // ========================= BUILD MODE =========================
 // USER      = เงียบ/เร็ว/เหมาะใช้งานจริง

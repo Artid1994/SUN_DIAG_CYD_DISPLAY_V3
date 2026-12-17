@@ -15,9 +15,9 @@ Repository: `Artid1994/SUN_DIAG_CYD_DISPLAY_V3` (`main`)
 
 **English:** A BLE client display for Honda vehicles connected to `SUN-DIAG-C2-BLE` over Bluetooth GATT in read-only/telemetry mode. It runs on an ESP32-2432S028 CYD 2.8" board with an ILI9341 320×240 LCD and LVGL 8.x. The visual style is stealth-black with crimson/accent highlights for readability on a small screen.
 
-The firmware is a **display/dashboard client**, not the ECU/K-Line transmitter. It receives JSON telemetry from the C2, validates/display values, shows DTC data, records GPS/drag data, and provides settings with safety guards. Dual-slot Wi-Fi Web OTA is enabled (`partitions_ota.csv`, `SG_ENABLE_OTA_PARTITION 1`) with a pre-update slot-size check and a 0.8 s IO35 exit guard; USB upload also syncs `ota_0` + `ota_1` via `scripts/post_upload_ota1.py`.
+The firmware is a **display/dashboard client**, not the ECU/K-Line transmitter. It receives JSON telemetry from the C2, validates/display values, shows DTC data, records GPS/drag data, and provides settings with safety guards. Wi-Fi AP OTA is disabled for this milestone: `platformio.ini` uses `huge_app.csv` (3 MB app partition), `SG_ENABLE_OTA_PARTITION 0`, and `extra_scripts = post:scripts/post_upload_ota1.py` is commented out. Page 4 action slot 4 is a disabled `"TUNE"` placeholder so the upcoming AFR Fuel Tuning mode can be wired cleanly later.
 
-Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the release milestone is `v3.2.0-stable`. This is intentional: `ui-v3.0.0` is the UI profile version embedded in the old banner/config; `v3.2.0-stable` is the repository/release tag for the current cleanup/P0 safety milestone.
+Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the release milestone is `v3.5.0-frameless-12row` at `dfb2367`. This is intentional: `ui-v3.0.0` is the UI profile version embedded in the old banner/config; `v3.5.0-frameless-12row` is the current release/tag for the frameless UI, P2 chart fix, unified TPS calibration, and full 12-row AF LOG.
 
 ---
 
@@ -25,17 +25,17 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 
 | Item | Value |
 |---|---|
-| Release tag | `v3.2.0-stable` |
-| Commit | sync commit (hash in root `../PROJECT_MAP.md`) |
+| Release tag | `v3.5.0-frameless-12row` (`dfb2367`) |
+| Commit | `dfb2367` (tag target) |
 | Internal UI version | `ui-v3.0.0` (`SG_FIRMWARE_VERSION`, `SG_UI_VERSION_ID`) |
 | Build label | `SUN-DIAG-CYD-ui-v3.0.0` |
 | DB profile | `HONDA-KLINE-PROFILE-DB` |
 | Build mode default | `SG_BUILD_MODE_DEVELOPER` (debug/raw logs enabled unless overridden) |
-| OTA partition policy | `partitions_ota.csv`; `SG_ENABLE_OTA_PARTITION 1` (dual-slot AP OTA + boot-slot lock) |
-| OTA slots | `ota_0`/`ota_1` = `0x1F0000` (2,031,616 B) each; USB upload mirrors `firmware.bin` into both |
+| Partition policy | `huge_app.csv`; `SG_ENABLE_OTA_PARTITION 0` (no Wi-Fi AP OTA, no boot-slot lock) |
+| App partition | `app0` `0x10000`/`0x300000` (3,145,728 B = 3 MB); `spiffs` 0x310000/0xE0000; `coredump` 0x3F0000/0x10000 |
 
-**ไทย:** เบรนท์ปัจจุบันคือ `v3.2.0-stable` (sync commit; hash อยู่ใน root `../PROJECT_MAP.md`) ส่วนสตริงในแฟนไยน์คือ `ui-v3.0.0` ใช้เป็น UI profile version; ไม่ต้องสับสนกับ release tag
-**English:** The release is `v3.2.0-stable` (sync commit; hash in root `../PROJECT_MAP.md`); the firmware banner still reports `ui-v3.0.0` as the internal UI profile version.
+**ไทย:** เบรนท์ปัจจุบันคือ `v3.5.0-frameless-12row` (tag ที่ `dfb2367`) ส่วนสตริงในแฟนไยน์คือ `ui-v3.0.0` ใช้เป็น UI profile version; ไม่ต้องสับสนกับ release tag
+**English:** The current release is `v3.5.0-frameless-12row` (tag at `dfb2367`); the firmware banner still reports `ui-v3.0.0` as the internal UI profile version.
 
 ---
 
@@ -55,13 +55,13 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 | Button | `GPIO35` (`BOOT_BUTTON_PIN`), TTP223, active HIGH |
 | Touch (disabled) | XPT2046 pins `CS=33`, `SCLK=25`, `MOSI=32`, `MISO=39`, `IRQ=36`; not used in this build |
 | Serial | `115200` baud |
-| Partition | `platformio.ini` uses `partitions_ota.csv` (`board_build.partitions = partitions_ota.csv`): nvs/otadata, `ota_0` 0x10000/0x1F0000, `ota_1` 0x200000/0x1F0000; each OTA slot is 2,031,616 B |
+| Partition | `platformio.ini` uses `huge_app.csv` (`board_build.partitions = huge_app.csv`): nvs/otadata, `app0` 0x10000/0x300000 (3 MB), `spiffs` 0x310000/0xE0000, `coredump` 0x3F0000/0x10000 |
 | Libraries | LVGL 8.x, TFT_eSPI, NimBLE-Arduino 2.x, Preferences, WiFi/WebServer/Update, XPT2046 (compiled but touch disabled) |
 
 **ไทย:** ถ้า LDR อ่านค่าไม่เปลี่ยนเมื่อส่อง/บังแสง ให้ตรวจสอบขั้ว/โพลาริย่อนหวังว่า raw มาก = มืด; ค่า `SG_LIGHT_RAW_DARK_HIGH` อยู่ที่ 0 ใน build นี้  
 **English:** If the LDR does not change when covered/illuminated, verify wiring/polarity; `SG_LIGHT_RAW_DARK_HIGH` is `0` here (raw high = bright).
 
-**Note / หมายเหตุ:** `platformio.ini` now sets `board_build.partitions = partitions_ota.csv` and enables `extra_scripts = post:scripts/post_upload_ota1.py`, so a USB upload writes `ota_0` (0x10000) and mirrors the same `firmware.bin` to `ota_1` (0x200000). `SG_ENABLE_OTA_PARTITION 1` enables `17_SG_BootSlot.h` boot-slot locking and the Web AP path.
+**Note / หมายเหตุ:** `platformio.ini` now uses `board_build.partitions = huge_app.csv` and comments out `extra_scripts = post:scripts/post_upload_ota1.py`; a USB upload writes the single `app0` image at 0x10000. `SG_ENABLE_OTA_PARTITION 0` disables `17_SG_BootSlot.h` boot-slot locking and the Web AP OTA path. Page 4 action slot 4 is a disabled `"TUNE"` placeholder.
 
 ---
 
@@ -104,9 +104,9 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 
 ## 5. UI: 5 Primary Pages + AF LOG / หน้าจอหลัก 5 หน้า + AF LOG
 
-**ไทย:** หน้าจอใช้งานหลักมี 5 หน้า: GAUGE, LIVE 18, DTC DIAG, SETTINGS, GPS DRAG. ใน build นี้มีหน้า AF LOG Matrix เป็นหน้าขั้นสูงเพิ่มด้วย (enum มี 6 ค่า: 0–5) เพราะ `SG_PAGE_COUNT = 6` รวมทั้ง AF LOG. `07E_SG_Page5_Drag_V2.h` เป็น stub ว่าง (2 บรรทัด) และ Page 5 จริงอยู่ใน `07_SG_UI_V2_ALL.h`
+**ไทย:** หน้าจอใช้งานหลักมี 5 หน้า: GAUGE, LIVE 18, DTC DIAG, SETTINGS, GPS DRAG. ใน build นี้มีหน้า AF LOG Matrix เป็นหน้าขั้นสูงเพิ่มด้วย (enum มี 6 ค่า: 0–5) เพราะ `SG_PAGE_COUNT = 6` รวมทั้ง AF LOG. ทุกหน้าใช้ layout แบบ frameless (ไม่มี Top Bar) และ Page 2 เป็นการ์ด 2×4 + 3 subpage + modal `lv_chart`; Page 6 แสดง 12 แถว 1000–12000 RPM / 96 เซลล์พร้อมกันต่อโหมด. `07E_SG_Page5_Drag_V2.h` เป็น stub ว่าง (2 บรรทัด) และ Page 5 จริงอยู่ใน `07_SG_UI_V2_ALL.h`
 
-**English:** The primary UI has five pages: GAUGE, LIVE 18, DTC DIAG, SETTINGS, GPS DRAG. This build also includes an advanced AF LOG matrix page; the page enum has six values (0–5) and `SG_PAGE_COUNT = 6` includes AF LOG. `07E_SG_Page5_Drag_V2.h` is a 2-line stub; the real Page 5 lives in `07_SG_UI_V2_ALL.h`.
+**English:** The primary UI has five pages: GAUGE, LIVE 18, DTC DIAG, SETTINGS, GPS DRAG. This build also includes an advanced AF LOG matrix page; the page enum has six values (0–5) and `SG_PAGE_COUNT = 6` includes AF LOG. All pages use a frameless layout (no top bar); Page 2 is a 2×4 card grid with 3 subpages and an `lv_chart` modal; Page 6 shows all 12 rows (1000–12000 RPM) and 96 cells per mode simultaneously. `07E_SG_Page5_Drag_V2.h` is a 2-line stub; the real Page 5 lives in `07_SG_UI_V2_ALL.h`.
 
 The visual language is **stealth-black + crimson/accent**: near-black background, dark carbon cards, crimson/orange warnings, green/cyan normal/status. Coordinates/colors are intentionally not modified by documentation-only work.
 
@@ -128,17 +128,17 @@ The visual language is **stealth-black + crimson/accent**: near-black background
 | # | Page / หน้า | File / ไฟล์ | Features / คุณลักษณะ |
 |---:|---|---|---|
 | 1 | GAUGE | `07_SG_UI_V2_ALL.h` `sgPage1V2` | 24-seg RPM, 12-LED shift light, GPS speed/sats, AFR bar/value, ECT/EOT, TPS/battery/ignition/injector, TPS calibration modal |
-| 2 | LIVE 18 | `07_SG_UI_V2_ALL.h` `sgPage2V2` | 18 numeric cells (RPM, TPS, volts, ECT/IAT, MAP, injector, ignition, AFR, O2, STFT/LTFT, IACV, GPS speed), no-data blanks, AFR/ECT color states |
+| 2 | LIVE 18 | `07_SG_UI_V2_ALL.h` `sgPage2V2` | 2×4 card grid (18 numeric cells: RPM, TPS, volts, ECT/IAT, MAP, injector, ignition, AFR, O2, STFT/LTFT, IACV, GPS speed), 3 subpages, local subpage/card visibility, tap modal, `lv_chart_set_ext_x_array` crash fix, no-data blanks, AFR/ECT color states |
 | 3 | DTC DIAG | `07_SG_UI_V2_ALL.h` `sgPage3V2` | Read/clear DTC, armed/disarmed states, engine-running lock, battery gate, cooldown/timeout feedback, Thai `sg_font_thai_14` formatting, 160-byte UTF-8 lines |
-| 4 | SETTINGS | `07_SG_UI_V2_ALL.h` `sgPage4V2` | Display/theme, language, auto DTC, smooth, fuel type, ECT/AFR alerts, page lock, factory reset; unlock/edit/hold actions; NVS save/flush |
+| 4 | SETTINGS | `07_SG_UI_V2_ALL.h` `sgPage4V2` | Display/theme, language, auto DTC, smooth, fuel type, ECT/AFR alerts, page lock, factory reset; unlock/edit/hold actions; NVS save/flush; slot 4 is disabled `"TUNE"` placeholder (Wi-Fi OTA disabled) |
 | 5 | GPS DRAG | `07_SG_UI_V2_ALL.h` `sgPage5V2` | Top speed/best 60/100/201/trap, top RPM/AFR, GPS/BLE/ECU status bars, drag history in NVS, recording/flush logic |
-| 6 (advanced) | AF LOG | `07F_SG_Page6_AfLog_V2.h` | 12 RPM × 8 TPS × 3 modes (AFR/IGN/INJ) = 288 cells, background 10 Hz capture when connected/recording/rpm ≥ 1000, follow/highlight, clear |
+| 6 (advanced) | AF LOG | `07F_SG_Page6_AfLog_V2.h` | 12 RPM rows (1000–12000, 1k steps) × 8 TPS = 96 cells per mode (AFR/IGN/INJ) shown simultaneously; unified `sgPage1V2::calibratedTpsPct()`; background 10 Hz capture when connected/recording/rpm ≥ 1000; follow/highlight, clear |
 
 ### Page 3 — Thai DTC Diagnostics / หน้า 3 — DTC แบบไทย
 
-**ไทย:** `sgPage3V2` ใช้ `&sg_font_thai_14` และ buffer UTF-8 160 byte ต่อบรรทัด (`char list[P3_MAX_LINES * 160 + 1]` และ `formatted[160]`) แสดง 42 บันทึก/25 รหัส Honda `MAIN-SUB` เฉลี่ยจาก `src/23_SG_DTC_Database.h` โดย `sgDtcFormatLine()` รับทั้ง `"UNKNOWN DTC"` และสตริงโค้ด raw จาก C2 แล้วแปลงเป็น `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`; ถ้าไม่พบใน DB จะใช้ `รหัสไม่ทราบชนิด`. ข้อมูลปัจจุบันไม่มีตัดท้ายด้วย `...` และวัดความกว้างสูงสุด 287.1 px < 300 px. สถานะว่าง/BLE แสดงไทย เช่น `ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, `กำลังอ่าน/ล้างโค้ด...`, `เครื่องกำลังทำงาน - กันการอ่าน/ล้าง`; safety lock (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) คงเดิม
+**ไทย:** `sgPage3V2` ใช้ `&sg_font_thai_14` และ buffer UTF-8 160 byte ต่อบรรทัด (`char list[P3_MAX_LINES * 160 + 1]` และ `formatted[160]`) แสดง 42 บันทึก/25 รหัส Honda `MAIN-SUB` จาก `src/23_SG_DTC_Database.h` โดย `sgDtcFormatLine()` รับทั้ง `"UNKNOWN DTC"` และสตริงโค้ด raw จาก C2 แล้วแปลงเป็น `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`; ถ้าไม่พบใน DB จะใช้ `รหัสไม่ทราบชนิด`. ใน DB ปัจจุบัน 41/42 บันทึกมี sensor และ fault เป็นภาษาไทยเต็มรูปแบบ; 33-02 ใช้ sensor label อังกฤษ `EEPROM ECU` แต่ fault เป็นไทย `ข้อมูลผิดพลาด` ข้อมูลปัจจุบันไม่มีตัดท้ายด้วย `...` และวัดความกว้างสูงสุด 287.1 px < 300 px. สถานะว่าง/BLE แสดงไทย เช่น `ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, `กำลังอ่าน/ล้างโค้ด...`, `เครื่องกำลังทำงาน - กันการอ่าน/ล้าง`; safety lock (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) คงเดิม
 
-**English:** `sgPage3V2` uses `&sg_font_thai_14` with a 160-byte per-line UTF-8 buffer (`char list[P3_MAX_LINES * 160 + 1]` and `formatted[160]`). It renders 42 entries / 25 unique Honda `MAIN-SUB` DTCs from `src/23_SG_DTC_Database.h`; `sgDtcFormatLine()` accepts both `"UNKNOWN DTC"` and raw C2 code strings and emits `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`, falling back to `รหัสไม่ทราบชนิด`. Current entries have zero `...` truncation and a measured max width of 287.1 px, inside the 300 px label. Empty/BLE states are Thai (`ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, etc.). Safety locks (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) are unchanged.
+**English:** `sgPage3V2` uses `&sg_font_thai_14` with a 160-byte per-line UTF-8 buffer (`char list[P3_MAX_LINES * 160 + 1]` and `formatted[160]`). It renders 42 entries / 25 unique Honda `MAIN-SUB` DTCs from `src/23_SG_DTC_Database.h`; `sgDtcFormatLine()` accepts both `"UNKNOWN DTC"` and raw C2 code strings and emits `MM-SS [ปัจจุบัน]/[ค้างจำ] sensorTH (faultTH)`, falling back to `รหัสไม่ทราบชนิด`. In the current database 41/42 entries have fully Thai sensor and fault text; `33-02` uses the English sensor label `EEPROM ECU` with the Thai fault `ข้อมูลผิดพลาด`. Current entries have zero `...` truncation and a measured max width of 287.1 px, inside the 300 px label. Empty/BLE states are Thai (`ไม่พบรหัสเสียในระบบ`, `เปิดกุญแจ ดับเครื่อง แล้วกดอ่านโค้ด`, `โหมดรับข้อมูล BLE (อ่านอย่างเดียว)`, etc.). Safety locks (`rpm > 0`, `clearUsedThisIgnition`, `teardown()`, swipe) are unchanged.
 
 ### Gestures / ทากดและสไลด์
 
@@ -166,7 +166,7 @@ Important safety rules:
 | BLE disconnect | Resets partial JSON line buffer; stale ECU/GPS telemetry reset paths avoid old values |
 | Factory reset | Clears NVS and runtime defaults, including gauge alert thresholds; page lock is cleared |
 | Theme | 6 modes 0–5 in NVS `theme`; `paletteChanged()` 12-color hash; DAY high-contrast across Pages 1–5 |
-| OTA/boot slot | Enabled: `partitions_ota.csv` dual-slot, `SG_ENABLE_OTA_PARTITION 1`; `17_SG_BootSlot.h` locks current slot; `/update` has slot-size guard |
+| OTA/boot slot | Disabled for this milestone: `huge_app.csv` 3 MB app partition, `SG_ENABLE_OTA_PARTITION 0`; no dual-slot AP OTA, no boot-slot lock, no post-upload mirror |
 
 **ไทย:** อย่าล้าง DTC while engine running; clear บล็อกเมื่อ rpm > 0 หรือ battery ต่ำ/ไม่มีข้อมูลการอ่านก่อน  
 **English:** Do not clear DTC while the engine is running; clear is blocked when rpm > 0, battery is low, or there is no valid prior read.
@@ -175,16 +175,16 @@ Important safety rules:
 
 ## 7. Memory Footprint / การใช้หน่วยความจำ
 
-Build result at the theme/OTA sync commit (`v3.2.0-stable`, hash in root `PROJECT_MAP.md`):
+Build result at `v3.5.0-frameless-12row` (`dfb2367`) with `huge_app.csv` / OTA disabled:
 
 | Metric | Value |
 |---|---:|
-| Flash used | 1,749,599 / 2,031,616 bytes (86.1%) |
-| RAM used | 81,848 / 327,680 bytes (25.0%) |
-| `firmware.bin` | 1,754,432 bytes |
-| `firmware.factory.bin` | 1,819,968 bytes (bootloader/partitions, not OTA payload) |
-| OTA slot headroom | 277,184 bytes per `0x1F0000` slot |
-| Uploaded binary | 1,754,432 bytes (both `ota_0`/`ota_1` readback identical SHA256) |
+| Flash used | 1,725,203 / 3,145,728 bytes (54.8% of the 3 MB app0 partition) |
+| RAM used | 85,184 / 327,680 bytes (26.0%) |
+| `firmware.bin` | 1,730,032 bytes |
+| `firmware.factory.bin` | 1,795,568 bytes (bootloader/partitions, not app payload) |
+| App0 headroom | 1,420,525 bytes in the 3 MB app0 partition |
+| Uploaded binary | 1,730,032 bytes (single `app0` write; no OTA slot mirror) |
 
 **ไทย:** Flash/RAM ตามผล `pio run` หลังทำความสะอาด; ตัวเลขอาจเปลี่ยนเล็กน้อยถ้าแก้โค้ด/ไลบรารี  
 **English:** Flash/RAM are from the post-cleanup `pio run`; small changes can shift these numbers.
@@ -215,13 +215,13 @@ pio run -d /home/debian13/Desktop/SUN_DIAG_PROJECT/SUN_DIAG_CYD_DISPLAY_V3 -t up
 **ไทย:** ถ้าอัปโหลดแล้ว serial ว่าง/ไม่มี boot banner ให้ reset ด้านตนเองหรือใช้ `pio device monitor`; อย่าสมมติว่าว่างเปล่าหายไป  
 **English:** If serial is silent after upload, reset the board/monitor manually; silence is not proof of a bad boot.
 
-The last verified boot after the OTA/theme sync showed `[BOOT] locked current partition: ota_0`, `[HB] loop ok`, zero panics/reboot loops, and both `ota_0`/`ota_1` readback identical. Two `esp_core_dump_flash: No core dump partition found` logs are expected in this partition layout (no coredump partition, not a panic).
+The last build used `huge_app.csv` / `SG_ENABLE_OTA_PARTITION 0`; the USB upload writes `app0` at 0x10000. Boot verification was not captured in this session because `/dev/ttyUSB0` was not enumerated (no ESP32 serial port present), so this milestone's build is verified by `pio run` and artifact sizes only.
 
-### Dual-Slot Wi-Fi Web OTA / OTA สองสลับ
+### Huge APP / Wi-Fi OTA Disabled / Huge APP และปิด Wi-Fi OTA
 
-**ไทย:** `partitions_ota.csv` มี `ota_0` 0x10000/0x1F0000 และ `ota_1` 0x200000/0x1F0000 (2,031,616 B ต่อ slot). `platformio.ini` ใช้ไฟล์นี้และเปิด `extra_scripts`; `scripts/post_upload_ota1.py` เขียน `firmware.bin` ลง `ota_1` หลัง upload ลง `ota_0` ทั้งคู่จึงเหมือนกัน. `10_SG_OTA.h` สร้าง AP `SDG-CYD-OTA`/password `12345678` ที่ `192.168.4.1`, endpoint `/update`, เช็ค `esp_ota_get_next_update_partition(nullptr)` กับ payload size ก่อน `Update.begin()`; hold IO35 0.8s set `otaExitRequested` และ `sgOtaExitMode()` clean exit/reboot. Build ใหม่: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432; headroom 277,184 B/slot.
+**ไทย:** build นี้ใช้ `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) และ `SG_ENABLE_OTA_PARTITION 0` จึงไม่มี AP `SDG-CYD-OTA`, ไม่มี `/update`, ไม่มี boot-slot lock, และไม่มี `post_upload_ota1.py` mirroring. Page 4 slot 4 เป็นปุ่ม `TUNE` ที่ disable ไว้ไว้รอให้เชื่อม AFR Fuel Tuning mode ในขั้นถัดไป; การ upload ทาง USB เขียน `app0` เดียวที่ 0x10000. Build: Flash 1,725,203/3,145,728 (54.8%), RAM 85,184/327,680 (26.0%), `firmware.bin` 1,730,032; app0 เหลือพื้นที่ 1,420,525 B
 
-**English:** `partitions_ota.csv` defines `ota_0` 0x10000/0x1F0000 and `ota_1` 0x200000/0x1F0000 (2,031,616 B per slot). `platformio.ini` selects this table and enables `extra_scripts`; `scripts/post_upload_ota1.py` writes `firmware.bin` to `ota_1` after the USB write to `ota_0`, so both slots stay identical. `10_SG_OTA.h` creates the `SDG-CYD-OTA` AP (password `12345678`) at `192.168.4.1`, serves `/update`, checks `esp_ota_get_next_update_partition(nullptr)` against the payload size before `Update.begin()`, and uses a 0.8 s IO35 hold / `sgOtaExitMode()` clean exit/reboot. New build: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432; 277,184 B headroom per slot.
+**English:** This build uses `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) and `SG_ENABLE_OTA_PARTITION 0`, so there is no `SDG-CYD-OTA` AP, no `/update`, no boot-slot lock, and no `post_upload_ota1.py` mirror. Page 4 slot 4 is a disabled `TUNE` button reserved for the upcoming AFR Fuel Tuning mode; a USB upload writes the single `app0` image at 0x10000. Build: Flash 1,725,203/3,145,728 (54.8%), RAM 85,184/327,680 (26.0%), `firmware.bin` 1,730,032; app0 headroom 1,420,525 B.
 
 ---
 

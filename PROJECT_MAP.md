@@ -1,9 +1,9 @@
 # SUN DIAG CYD DISPLAY V3 — Code Index & Line Map
 
-> บันไดดูไฟล์/ส่วนโค้ดสำหรับ `SUN_DIAG_CYD_DISPLAY_V3` เวอร์ชัน `v3.2.0-stable` (sync commit; hash ใน root `PROJECT_MAP.md`)
+> บันไดดูไฟล์/ส่วนโค้ดสำหรับ `SUN_DIAG_CYD_DISPLAY_V3` เวอร์ชัน `v3.5.0-frameless-12row` (tag ที่ `dfb2367`)
 > Bilingual Thai/Engineering code index and line map for `SUN_DIAG_CYD_DISPLAY_V3`.
 
-All line numbers below are measured from the working tree at the theme/OTA sync commit (`v3.2.0-stable`, hash in root `PROJECT_MAP.md`; `wc -l`, `grep -n`). If the tree changes, re-measure with `wc -l src/*.h src/*.cpp` and the `[SEC-…]`/`grep -n` anchors; do not rely on this document alone.
+All line numbers below are measured from the working tree at `v3.5.0-frameless-12row` (`dfb2367`); `wc -l`, `grep -n` anchors. If the tree changes, re-measure; do not rely on this document alone.
 
 ---
 
@@ -13,11 +13,12 @@ All line numbers below are measured from the working tree at the theme/OTA sync 
 SUN_DIAG_CYD_DISPLAY_V3/
 ├── README.md                                  (this project's Thai/English overview)
 ├── PROJECT_MAP.md                             (this code index / line map)
-├── platformio.ini                             (80 lines; esp32dev, partitions_ota, LVGL/NimBLE deps)
-├── partitions_ota.csv                         (4 lines; tracked nvs/otadata/ota_0/ota_1 partition table)
+├── platformio.ini                             (82 lines; esp32dev, huge_app, no OTA post-script, LVGL/NimBLE deps)
+├── huge_app.csv                               (6 lines; active app0 0x10000/0x300000 3 MB + spiffs/coredump)
+├── partitions_ota.csv                         (4 lines; legacy dual-slot table, no longer active)
 ├── .gitignore                                 (build artifacts, logs, backups ignored)
 ├── scripts/
-│   └── post_upload_ota1.py                    (24 lines; post-upload helper)
+│   └── post_upload_ota1.py                    (24 lines; legacy helper, disabled/commented out)
 ├── tools/
 │   ├── make_assets_v3.py                      (120 lines; asset generation helper)
 │   └── verify_assets_v3.py                    (38 lines; asset verification helper)
@@ -30,9 +31,9 @@ SUN_DIAG_CYD_DISPLAY_V3/
 │   ├── 06_SG_Engine.h                         (113 lines; engine/K-Line polling helpers)
 │   ├── 07A_SG_BootAnimation.h                 (293 lines; boot animation)
 │   ├── 07E_SG_Page5_Drag_V2.h                 (2 lines; stub/include)
-│   ├── 07F_SG_Page6_AfLog_V2.h                (772 lines; AF LOG matrix Page 6)
+│   ├── 07F_SG_Page6_AfLog_V2.h                (772 lines; AF LOG matrix Page 6, 12 rows / 96 cells per mode)
 │   ├── 07_SG_UI.h                             (2,223 lines; LVGL theme/driver/page wrappers)
-│   ├── 07_SG_UI_V2_ALL.h                      (3,407 lines; Pages 1–5 UI + page lock/DTC setup)
+│   ├── 07_SG_UI_V2_ALL.h                      (3,407+ lines; Pages 1–5 UI + page lock/DTC setup; Page 4 slot 4 = disabled TUNE placeholder)
 │   ├── 09_SG_Input.h                          (861 lines; button/touch, page lock, auto DTC task)
 │   ├── 10_SG_OTA.h                            (745 lines; OTA guard/page/portal code; dual-slot enabled)
 │   ├── 11_SG_Backlight.h                      (189 lines; backlight/LDR helper)
@@ -71,7 +72,7 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 
 | File / ไฟล์ | Lines | Role / บทบาท |
 |---|---:|---|
-| `src/00_SG_Config.h` | 347 | Version/build policy, `SG_ENABLE_OTA_PARTITION` 79, pins, backlight/LDR/button config, timeouts; `SG_FIRMWARE_VERSION` 60–70, pins 95–147 |
+| `src/00_SG_Config.h` | 347 | Version/build policy, `SG_ENABLE_OTA_PARTITION 0` 79, pins, backlight/LDR/button config, timeouts; `SG_FIRMWARE_VERSION` 60–70, pins 95–147 |
 | `src/01A_SG_VehicleData.h` | 45 | Vehicle data structs/profile inputs |
 | `src/01_SG_Model.h` | 304 | Page enum 3–10, `SG_PAGE_COUNT=6`, connection health, profiles, value IDs, `GaugeSettings`/globals 210–304; `sgGaugeSettings` at 219 |
 | `src/02_SG_BleClient.h` | 680 | BLE client/parser/notifier; `sgBleParseJsonLine` 131–350, notify callback 351, scan 431, connect 449, send 513, reset ECU 529, reset all 576, begin 584, task 596–646, disconnect 647–667 |
@@ -81,15 +82,15 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 | `src/07E_SG_Page5_Drag_V2.h` | 2 | Stub that includes the real Page 5 implementation |
 | `src/07F_SG_Page6_AfLog_V2.h` | 772 | AF LOG matrix: mode enum, `AfCell`, capture, follow/highlight, build/update/teardown |
 | `src/07_SG_UI.h` | 2,223 | LVGL theme/driver and page wrapper; `sgLvBuildPage` 1323–1391, `sgLvUpdateCommon` 1393+ |
-| `src/07_SG_UI_V2_ALL.h` | 3,407 | Pages 1–5 UI, 6-mode theme (0–5), calibration, settings, page lock, OTA declarations; see §3 |
+| `src/07_SG_UI_V2_ALL.h` | 3,407+ | Pages 1–5 UI, 6-mode theme (0–5), calibration, settings, page lock, OTA declarations; Page 4 slot 4 disabled `TUNE` placeholder; see §3 |
 | `src/09_SG_Input.h` | 861 | Input/button/touch/hold, page lock gate, auto DTC task; `sgSetPage` 214–252, `sgAutoDtcTask` 702–716, `sgButtonTask` 718–861 |
-| `src/10_SG_OTA.h` | 745 | Dual-slot OTA guard/portal; size pre-check, IO35 0.8 s exit, `sgOtaExitMode`; `ota_poll` at 711 |
+| `src/10_SG_OTA.h` | 745 | OTA guard/portal code retained but disabled at runtime via `SG_ENABLE_OTA_PARTITION 0`; size pre-check, IO35 0.8 s exit, `sgOtaExitMode`; `ota_poll` at 711 |
 | `src/11_SG_Backlight.h` | 189 | Backlight/LDR helper; dead wrapper removed |
 | `src/12_SG_NVStorage.h` | 283 | `sgauge_cfg` defaults/load/save/factory reset; `sgSettingsLoad` 47+, sanitize `theme` 60–61, saves 131/179, factory reset 235–260 |
 | `src/13_SG_Timings.h` | 67 | Timing constants |
 | `src/15_SG_Watchdog.h` | 58 | Watchdog |
 | `src/16_SG_Language.h` | 386 | Languages/text, `SgFuelType`, `sgThemeMode` 226, `sgFuelScaledAfr()` 220–223, DTC action page |
-| `src/17_SG_BootSlot.h` | 25 | Boot slot/OTA policy; enabled via `SG_ENABLE_OTA_PARTITION 1` |
+| `src/17_SG_BootSlot.h` | 25 | Boot slot/OTA policy; disabled via `SG_ENABLE_OTA_PARTITION 0` |
 | `src/21_SG_FontThai14.cpp` | 798 | Thai font asset — policy-excluded; count only |
 | `src/22_SG_FontSpeed64.c` | 1,398 | 64 px speed font — policy-excluded; count only |
 | `src/23_SG_DTC_Database.h` | 217 | DTC definitions EN/TH, Thai formatter, 160-byte caller contract, UTF-8-safe truncation, `UNKNOWN DTC`/raw parsing |
@@ -97,9 +98,10 @@ Tracked source total: 13,950 lines across `src/` excluding `src/assets/*` (all t
 | `src/26_SG_UX_Adjustments.h` | 32 | UX tweaks; `#undef`/`#define` consistency |
 | `src/lv_conf.h` | 141 | LVGL 8.3.11 configuration |
 | `src/main.cpp` | 320 | Includes/setup/loop/touch/backlight/BLE/DTC/input calls; `setup()` 184–221, `loop()` 222–297 |
-| `platformio.ini` | 80 | Build env/partition/LDFF/lib deps; `partitions_ota.csv`, `extra_scripts` |
-| `partitions_ota.csv` | 4 | Dual-slot/otadata partition table (`ota_0` 0x10000/0x1F0000; `ota_1` 0x200000/0x1F0000) |
-| `scripts/post_upload_ota1.py` | 24 | Post-upload helper: mirrors `firmware.bin` to `ota_1` at 0x200000 |
+| `platformio.ini` | 82 | Build env/partition/LDFF/lib deps; `huge_app.csv`, no OTA post-script |
+| `huge_app.csv` | 6 | Active partition table: app0 0x10000/0x300000 (3 MB), spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000 |
+| `partitions_ota.csv` | 4 | Legacy dual-slot/otadata table (`ota_0` 0x10000/0x1F0000; `ota_1` 0x200000/0x1F0000), no longer active |
+| `scripts/post_upload_ota1.py` | 24 | Legacy post-upload helper (mirrors `firmware.bin` to `ota_1` at 0x200000); disabled/commented out |
 | `tools/make_assets_v3.py` | 120 | Asset generation helper |
 | `tools/verify_assets_v3.py` | 38 | Asset verification helper |
 | `lib/BLE_Legacy/src/*` | 60 tracked files | Vendored legacy BLE library |
@@ -163,7 +165,7 @@ File: **3,407 lines**.
 ### `[SEC-05] Page 4 — SETTINGS` / หน้า 4 SETTINGS
 - Page 4 namespace `sgPage4V2` **1502–2251**.
 - Page 4 helpers/events **1504–2251**; teardown **1553**, `update()` declaration **1695**, `p4ThemeText()` **1660** (`case 5` HRC), event handlers **1694–1800**, `p4Action()` **1907**, `p4CycleSetting()` **1966**, `build()` **2038**, `update()` **2143**, `onTap()` **2197**, `onLongPress()` **2235**.
-- `sgOtaWeb` declarations **1498–1501**; definitions live in `10_SG_OTA.h` (`sgOtaEnterMode` **742**, `sgOtaTask` **743**, `sgOtaExitMode` **744–746**). Page 4 action `idx 11` (`P4_ROWS+3`) calls `sgSettingsQueueSave()` + `sgSettingsFlushTask(true)` + `sgOtaWeb::startPortal()` at **1962**.
+- `sgOtaWeb` declarations **1498–1501**; definitions live in `10_SG_OTA.h` (`sgOtaEnterMode` **742**, `sgOtaTask` **743**, `sgOtaExitMode` **744–746**). Page 4 action `idx 11` (`P4_ROWS+3`) is now the disabled `TUNE` placeholder at **2236–2239** and returns without calling `startPortal()`; OTA portal code remains in `10_SG_OTA.h`, disabled at runtime by `SG_ENABLE_OTA_PARTITION 0`.
 - `sgHoldOverlayV2` **2257–2517**: hide **2276**, build **2284**, apply **2339**, update **2359**.
 - Forward declaration `namespace sgPage5V2` **2252–2255** (not the implementation).
 - 6-mode theme: `effectiveThemeMode()` **99**, `isDayLocked()` **104**, `paletteChanged()` **232**, brightness cycle `% 6U` at **1038** and **1977**; `p4ThemeText()` maps 0–5, `case 5: "HRC"` at **1667**.
@@ -297,4 +299,4 @@ Same namespace, `NVS_NS = "sgauge_cfg"` (line 2540). Load/save/clear at **2708�
 - Large font/asset files (`21_*`, `22_*`, `src/assets/07B_*`, `07C_*`) are counted by lines/size only; content is not read/reproduced.
 - `07E_SG_Page5_Drag_V2.h` is a 2-line stub; Page 5 is in `07_SG_UI_V2_ALL.h`.
 - The page enum has six values (0–5) including AF LOG, but the primary user-facing guide covers five pages (1–5); Page 6 is advanced.
-- Build numbers are from the theme/OTA sync commit: Flash 1,749,599/2,031,616 (86.1%), RAM 81,848/327,680 (25.0%), `firmware.bin` 1,754,432 B; both OTA slots readback identical (277,184 B headroom each).
+- Build numbers are from the current `huge_app.csv` / OTA-disabled build: Flash 1,725,203/3,145,728 (54.8%), RAM 85,184/327,680 (26.0%), `firmware.bin` 1,730,032 B; app0 headroom 1,420,525 B.

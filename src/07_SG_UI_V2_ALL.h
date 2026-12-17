@@ -1870,12 +1870,12 @@ static void teardown() {
 static const char *p4ActionLabel(int i) {
   if (sgLanguage == SG_LANG_THAI) {
     static const char *const t[4] = {
-      "ล้าง TPS", "รีเซ็ต", "บันทึก", "OTA"
+      "ล้าง TPS", "รีเซ็ต", "บันทึก", "TUNE"
     };
     return t[i];
   }
   static const char *const e[4] = {
-    "RESET TPS", "FACTORY RST", "SAVE & EXIT", "WIFI OTA"
+    "RESET TPS", "FACTORY RST", "SAVE & EXIT", "TUNE"
   };
   return e[i];
 }
@@ -2234,13 +2234,9 @@ static void p4Action(int idx) {
     sgRequestPage(SG_PAGE_GAUGE);
     sgUiInvalidate();
   } else if (idx == P4_ROWS + 3) {
-    Serial.printf("[P4-SAVE] OTA flush before portal unlocked=%d edit=%d\n",
-                  sgPage4V2::isUnlocked() ? 1 : 0, sPage4EditMode ? 1 : 0);
-    sgSettingsQueueSave();
-    sgSettingsFlushTask(true);
-    // Wi-Fi AP web OTA + AF LOG portal (10_SG_OTA.h). Stops BLE first and
-    // hands the radio/heap to Wi-Fi; the display shows a live progress screen.
-    sgOtaWeb::startPortal();
+    // Slot 4 is the TUNE placeholder. Wi-Fi OTA is disabled (SG_ENABLE_OTA_PARTITION 0),
+    // so the AFR Fuel Tuning hook will be wired here later.
+    return;
   }
 }
 
@@ -2370,6 +2366,8 @@ inline void build(lv_obj_t *root) {
     lv_obj_center(al);
 
     sActionBtn[i] = a;
+    // Only slot 4 (TUNE placeholder) is disabled; the other actions remain clickable.
+    if (i == 3) lv_obj_add_state(a, LV_STATE_DISABLED);
     lv_obj_set_user_data(a, (void *)(intptr_t)(P4_ROWS + i));
     lv_obj_add_event_cb(a, sOnActionClick, LV_EVENT_CLICKED, nullptr);
   }
