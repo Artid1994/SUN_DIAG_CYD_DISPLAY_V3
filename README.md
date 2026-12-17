@@ -47,14 +47,14 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 
 | Item | Value |
 |---|---|
-| Board / env | `esp32dev`, ESP32 Dev Module, 240 MHz, 4 MB Flash |
+| Board / env | `esp32dev`, ESP32-2432S028 CYD, ESP32-D0WD-V3 rev v3.1, 240 MHz, 4 MB Flash |
 | Display | ILI9341 320×240, SPI, 40 MHz |
 | TFT pins | `SCLK=14`, `MOSI=13`, `MISO=12`, `CS=15`, `DC=2`, `RST=-1` |
 | Backlight | `GPIO21` (`TFT_BACKLIGHT_PIN`), PWM ch 7, 5 kHz, 8-bit, active HIGH (`SG_BL_ACTIVE_LOW 0`) |
 | LDR / ambient light | `GPIO34` (`SG_LIGHT_SENSOR_PIN`), ADC; dark-high raw = 0 |
 | Button | `GPIO35` (`BOOT_BUTTON_PIN`), TTP223, active HIGH |
 | Touch (disabled) | XPT2046 pins `CS=33`, `SCLK=25`, `MOSI=32`, `MISO=39`, `IRQ=36`; not used in this build |
-| Serial | `115200` baud |
+| Serial/USB | CH340 → `/dev/ttyUSB0`, `115200` baud |
 | Partition | `platformio.ini` uses `huge_app.csv` (`board_build.partitions = huge_app.csv`): nvs/otadata, `app0` 0x10000/0x300000 (3 MB), `spiffs` 0x310000/0xE0000, `coredump` 0x3F0000/0x10000 |
 | Libraries | LVGL 8.x, TFT_eSPI, NimBLE-Arduino 2.x, Preferences, WiFi/WebServer/Update, XPT2046 (compiled but touch disabled) |
 
@@ -67,19 +67,19 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 
 ## 4. BLE Client Specification / สเปก BLE Client
 
-**ไทย:** เชื่อมอุปกรณ์ `SUN-DIAG-C2-BLE` ด้วย NimBLE-Arduino 2.x เป็น BLE client (ไม่แบ่งปัน GATT server) โดยสแกน/เชื่อมตามชื่อหรือ service และ subscribe characteristic ที่ใช้ Notify
-
-**English:** The firmware acts as a NimBLE-Arduino 2.x BLE **client** to `SUN-DIAG-C2-BLE`. It scans/connects by name or service and subscribes to the notify characteristic.
+**ไทย:** เป็น BLE client ของ NimBLE-Arduino 2.x ต่อ transmitter; ถ้ายังไม่ bind จะไม่ auto-connect เพื่อไม่ให้กระโดดไปกล่องอื่น และเมื่อ bind แล้วจะ scan/เชื่อมเฉพาะ MAC ที่บันทึกไว้ (Page 4 → BLE PAIR → SCAN → เลือกเป้าหมาย)  
+**English:** NimBLE-Arduino 2.x BLE client. When unbound it does not auto-connect; after binding it scans/connects only to the saved MAC. Use Page 4 → BLE PAIR → SCAN → tap target.
 
 | Item | Value |
 |---|---|
-| Device name | `SUN-DIAG-C2-BLE` |
+| Local device name | `SUN-DIAG-CYD` |
 | Service | `0xFFF0` (`0000fff0-0000-1000-8000-00805f9b34fb`) |
 | Notify characteristic | `0xFFF1` (`0000fff1-0000-1000-8000-00805f9b34fb`) |
 | Write/command characteristic | `0xFFF2` (`0000fff2-0000-1000-8000-00805f9b34fb`) |
+| Bound target | saved `ble_mac` / `ble_name` from NVS, or none |
 | Telemetry | JSON lines over Notify, parsed by `sgBleParseJsonLine()` |
 | Command path | Write to `0xFFF2`, e.g. DTC read/clear and BLE commands |
-| Reconnect | `SG_BLE_RECONNECT_MS` (3000 ms in timings) |
+| Reconnect | MAC-locked after bind; otherwise no auto-connect; `SG_BLE_RECONNECT_MS` (3000 ms in timings) |
 | Freshness | `sgLastGoodFrameMs`; GOOD / UNSTABLE / LOST; stale reset path in `02_SG_BleClient.h` |
 | Parser | `02_SG_BleClient.h:131-350` `sgBleParseJsonLine()`; bounded parser, no dynamic JSON heap |
 
@@ -99,6 +99,36 @@ Internal firmware string is `ui-v3.0.0` (`SG_FIRMWARE_VERSION`), while the relea
 - `sgBleIsConnected()` / `sgBleOpenConnectWindow()` — `02_SG_BleClient.h:669` / `673`
 
 **ไทย/English:** BLE disconnect resets `lineLen`, `discardLine`, and `lineBuf[0]`; DTC/telemetry reset paths clear stale gauge values. The client does not send K-Line frames.
+
+---
+
+## 4A. BLE Pair & MAC Binding / จับคู่และการผูก MAC
+
+**ไทย:** binding เก็บใน NVS namespace `sgauge_cfg` ด้วยค่า `ble_mac` (MAC รูปแบบ `C8:DA:29:BE:B7:C6`) และ `ble_name` (เช่น `SUN-DIAG-B7C6`) ผ่าน `sgBleLoadBound()`, `sgBleSaveBound()`, `sgBleClearBound()` ใน `12_SG_NVStorage.h` ถ้ายังไม่ bind จะไม่ auto-connect; เมื่อ bind แล้วจะ reconnect เฉพาะ MAC นั้นและไม่ fall back ชื่อ/device อื่น  
+**English:** The binding is stored in NVS namespace `sgauge_cfg` as `ble_mac` (e.g. `C8:DA:29:BE:B7:C6`) and `ble_name` (e.g. `SUN-DIAG-B7C6`) via `sgBleLoadBound()`, `sgBleSaveBound()`, and `sgBleClearBound()` in `12_SG_NVStorage.h`. Unbound = no auto-connect. Bound = reconnect only to the saved MAC, with no name/device fallback.
+
+| Item / รายการ | Behavior / พฤติกรรม |
+|---|---|
+| Scan list | Up to 6 nearby `SUN-DIAG-*` devices with MAC and RSSI |
+| Unbound | Does not auto-connect; opens pair flow instead |
+| Bound | Scans/connects only the saved MAC; no random device |
+| Bind | `sgBleBindDevice(mac, name)` saves NVS, disconnects, then connects to the new MAC |
+| Unpair | `sgBleUnbind()` clears NVS and disconnects; next boot starts unbound |
+| Factory reset | Clears `ble_mac` / `ble_name` with the rest of NVS |
+
+### How to use on CYD / วิธีใช้บน CYD
+
+1. Go to **Page 4 (Settings)**.
+2. **Hold 2 seconds** to unlock/edit Page 4.
+3. Tap **`BLE PAIR`** at the bottom-right of Page 4.
+4. Tap **`SCAN`**; the modal lists up to 6 `SUN-DIAG-*` boxes with MAC/RSSI.
+5. Tap the target box (e.g. `SUN-DIAG-3A00` or `SUN-DIAG-B7C6`) to bind. Tap **`UNPAIR`** to clear the binding.
+6. Return to GAUGE/LIVE; the CYD reconnects to the saved MAC only.
+
+**ไทย:** ถ้าล็อก Page 4 การแตะ `BLE PAIR` จะขึ้นคำแนะนำปลดล็อก; หลังผูกแล้วให้ปิด/เปิด BLE หรือรอให้ reconnect เพื่อทดสอบ MAC-locked behavior  
+**English:** If Page 4 is locked, tapping `BLE PAIR` shows the unlock hint. After binding, restart/close BLE or wait for reconnect to test MAC-locked behavior.
+
+Files: `src/12_SG_NVStorage.h` (NVS), `src/02_SG_BleClient.h` (scan/bind/unbind/MAC-locked auto), `src/07_SG_UI_V2_ALL.h` (`BLE PAIR` trigger + modal).
 
 ---
 
@@ -166,6 +196,7 @@ Important safety rules:
 | BLE disconnect | Resets partial JSON line buffer; stale ECU/GPS telemetry reset paths avoid old values |
 | Factory reset | Clears NVS and runtime defaults, including gauge alert thresholds; page lock is cleared |
 | Theme | 6 modes 0–5 in NVS `theme`; `paletteChanged()` 12-color hash; DAY high-contrast across Pages 1–5 |
+| BLE MAC binding | NVS `ble_mac` / `ble_name`; unbound = no auto-connect; bound = reconnect only saved MAC; factory reset clears both |
 | OTA/boot slot | Disabled for this milestone: `huge_app.csv` 3 MB app partition, `SG_ENABLE_OTA_PARTITION 0`; no dual-slot AP OTA, no boot-slot lock, no post-upload mirror |
 
 **ไทย:** อย่าล้าง DTC while engine running; clear บล็อกเมื่อ rpm > 0 หรือ battery ต่ำ/ไม่มีข้อมูลการอ่านก่อน  
@@ -179,12 +210,12 @@ Build result at `v3.5.0-frameless-12row` (`dfb2367`) with `huge_app.csv` / OTA d
 
 | Metric | Value |
 |---|---:|
-| Flash used | 1,725,203 / 3,145,728 bytes (54.8% of the 3 MB app0 partition) |
-| RAM used | 85,184 / 327,680 bytes (26.0%) |
-| `firmware.bin` | 1,730,032 bytes |
-| `firmware.factory.bin` | 1,795,568 bytes (bootloader/partitions, not app payload) |
-| App0 headroom | 1,420,525 bytes in the 3 MB app0 partition |
-| Uploaded binary | 1,730,032 bytes (single `app0` write; no OTA slot mirror) |
+| Flash used | 1,731,271 / 3,145,728 bytes (55.0% of the 3 MB app0 partition) |
+| RAM used | 86,312 / 327,680 bytes (26.3%) |
+| `firmware.bin` | 1,731,271 bytes |
+| App0 headroom | 1,414,457 bytes in the 3 MB app0 partition |
+| Uploaded binary | 1,731,271 bytes (single `app0` write; no OTA slot mirror) |
+| Image file | 1,736,063 bytes |
 
 **ไทย:** Flash/RAM ตามผล `pio run` หลังทำความสะอาด; ตัวเลขอาจเปลี่ยนเล็กน้อยถ้าแก้โค้ด/ไลบรารี  
 **English:** Flash/RAM are from the post-cleanup `pio run`; small changes can shift these numbers.
@@ -215,13 +246,32 @@ pio run -d /home/debian13/Desktop/SUN_DIAG_PROJECT/SUN_DIAG_CYD_DISPLAY_V3 -t up
 **ไทย:** ถ้าอัปโหลดแล้ว serial ว่าง/ไม่มี boot banner ให้ reset ด้านตนเองหรือใช้ `pio device monitor`; อย่าสมมติว่าว่างเปล่าหายไป  
 **English:** If serial is silent after upload, reset the board/monitor manually; silence is not proof of a bad boot.
 
-The last build used `huge_app.csv` / `SG_ENABLE_OTA_PARTITION 0`; the USB upload writes `app0` at 0x10000. Boot verification was not captured in this session because `/dev/ttyUSB0` was not enumerated (no ESP32 serial port present), so this milestone's build is verified by `pio run` and artifact sizes only.
+The last build used `huge_app.csv` / `SG_ENABLE_OTA_PARTITION 0`; the USB upload writes `app0` at 0x10000. Boot was captured after upload: `[BOOT] setup start`, `FW=ui-v3.0.0`, two `[HB] loop ok`, zero panics; one `POWERON_RESET` at boot is normal after upload. `ble_mac`/`ble_name NOT_FOUND` is normal before the first bind.
+
+### Build/Upload Quick Reference / สรุปคำสั่ง
+
+| Task / งาน | Command / คำสั่ง |
+|---|---|
+| Build | `pio run -d .` |
+| Upload | `pio run -d . -t upload --upload-port /dev/ttyUSB0` |
+| Monitor | `pio device monitor -p /dev/ttyUSB0 -c baudrate=115200` |
+| Chip check | `esptool.py --port /dev/ttyUSB0 chip_id` → `ESP32-D0WD-V3` |
+| Boot capture | open `/dev/ttyUSB0` at 115200 with DTR/RTS false; look for `[BOOT]` and `[HB] loop ok` |
+
+**ไทย:** upload ต้องใช้ `/dev/ttyUSB0` (CH340) ไม่ใช่ `/dev/ttyACM0`; ถ้าไม่มีพอร์ตให้ตรวจสอบ cable/port  
+**English:** upload uses `/dev/ttyUSB0` (CH340), not `/dev/ttyACM0`; check cable/port if missing.
+
+### Next steps / ขั้นตอนถัดไป
+
+- Run the live pairing test between CYD and C2/C3; verify one `SUN-DIAG-3A00` / `SUN-DIAG-B7C6` target and MAC-locked reconnect.
+- Optional `0xFFF2` PIN/confirmation gate for DTC read/clear if the final product requires it.
+- Commit README/UI changes when ready; do not commit/push firmware binaries.
 
 ### Huge APP / Wi-Fi OTA Disabled / Huge APP และปิด Wi-Fi OTA
 
-**ไทย:** build นี้ใช้ `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) และ `SG_ENABLE_OTA_PARTITION 0` จึงไม่มี AP `SDG-CYD-OTA`, ไม่มี `/update`, ไม่มี boot-slot lock, และไม่มี `post_upload_ota1.py` mirroring. Page 4 slot 4 เป็นปุ่ม `TUNE` ที่ disable ไว้ไว้รอให้เชื่อม AFR Fuel Tuning mode ในขั้นถัดไป; การ upload ทาง USB เขียน `app0` เดียวที่ 0x10000. Build: Flash 1,725,203/3,145,728 (54.8%), RAM 85,184/327,680 (26.0%), `firmware.bin` 1,730,032; app0 เหลือพื้นที่ 1,420,525 B
+**ไทย:** build นี้ใช้ `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) และ `SG_ENABLE_OTA_PARTITION 0` จึงไม่มี AP `SDG-CYD-OTA`, ไม่มี `/update`, ไม่มี boot-slot lock, และไม่มี `post_upload_ota1.py` mirroring. Page 4 slot 4 เป็น shortcut ไปหน้า AF LOG TUNE (view-only AFR target/suggestion); การ upload ทาง USB เขียน `app0` เดียวที่ 0x10000. Build: Flash 1,731,271/3,145,728 (55.0%), RAM 86,312/327,680 (26.3%), `firmware.bin` 1,731,271; app0 headroom 1,414,457 B
 
-**English:** This build uses `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) and `SG_ENABLE_OTA_PARTITION 0`, so there is no `SDG-CYD-OTA` AP, no `/update`, no boot-slot lock, and no `post_upload_ota1.py` mirror. Page 4 slot 4 is a disabled `TUNE` button reserved for the upcoming AFR Fuel Tuning mode; a USB upload writes the single `app0` image at 0x10000. Build: Flash 1,725,203/3,145,728 (54.8%), RAM 85,184/327,680 (26.0%), `firmware.bin` 1,730,032; app0 headroom 1,420,525 B.
+**English:** This build uses `huge_app.csv` (app0 0x10000/0x300000 = 3 MB, spiffs 0x310000/0xE0000, coredump 0x3F0000/0x10000) and `SG_ENABLE_OTA_PARTITION 0`, so there is no `SDG-CYD-OTA` AP, no `/update`, no boot-slot lock, and no `post_upload_ota1.py` mirror. Page 4 slot 4 is a TUNE shortcut to Page 6 AF LOG (view-only AFR target/suggestion); a USB upload writes the single `app0` image at 0x10000. Build: Flash 1,731,271/3,145,728 (55.0%), RAM 86,312/327,680 (26.3%), `firmware.bin` 1,731,271; app0 headroom 1,414,457 B.
 
 ---
 

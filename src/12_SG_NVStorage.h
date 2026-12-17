@@ -14,10 +14,94 @@
   - WiFi SSID/Password สำหรับ OTA
 */
 #include <Preferences.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define SG_NVS_NAMESPACE "sgauge_cfg"  // NVS namespace ต้องยาวไม่เกิน 15 ตัวอักษร
 
 Preferences sgPrefs;
+
+// BLE transmitter binding (MAC + advertised name). บันทึกใน NVS เดียวกับ setting อื่น
+char sgBleBoundMac[18] = "";   // "C8:DA:29:BE:B7:C6"
+char sgBleBoundName[32] = "";  // "SUN-DIAG-B7C6"
+bool sgBleBoundValid = false;  // true เมื่อพบ ble_mac ที่ parse ได้
+
+static bool sgBleParseMac(const char *in, uint8_t out[6]) {
+  if (!in || !out) return false;
+  uint8_t vals[6] = {0};
+  int n = 0;
+  const char *p = in;
+  while (*p) {
+    while (*p == ' ' || *p == '\t' || *p == ':' || *p == '-' || *p == '_') p++;
+    if (!*p) break;
+    if (!isxdigit((unsigned char)p[0]) || !isxdigit((unsigned char)p[1])) return false;
+    char hex[3] = {p[0], p[1], 0};
+    vals[n++] = (uint8_t)strtoul(hex, nullptr, 16);
+    p += 2;
+  }
+  if (n != 6) return false;
+  for (int i = 0; i < 6; ++i) out[i] = vals[i];
+  return true;
+}
+
+static void sgBleFormatMac(const uint8_t mac[6], char out[18]) {
+  snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+// โหลดค่าที่ bind ไว้ ถ้าไม่มี/ค่าเสีย ให้กลับมาเป็น unbound (ไม่ throw)
+bool sgBleLoadBound() {
+  sgBleBoundMac[0] = '\0';
+  sgBleBoundName[0] = '\0';
+  sgBleBoundValid = false;
+  if (!sgPrefs.begin(SG_NVS_NAMESPACE, true)) return false;
+  String mac = sgPrefs.getString("ble_mac", "");
+  String name = sgPrefs.getString("ble_name", "");
+  sgPrefs.end();
+  if (mac.length() == 0) return false;
+  uint8_t b[6];
+  if (!sgBleParseMac(mac.c_str(), b)) return false;
+  char norm[18];
+  sgBleFormatMac(b, norm);
+  strncpy(sgBleBoundMac, norm, sizeof(sgBleBoundMac) - 1);
+  sgBleBoundMac[sizeof(sgBleBoundMac) - 1] = '\0';
+  strncpy(sgBleBoundName, name.c_str(), sizeof(sgBleBoundName) - 1);
+  sgBleBoundName[sizeof(sgBleBoundName) - 1] = '\0';
+  sgBleBoundValid = true;
+  return true;
+}
+
+// บันทึกคู่ MAC/name ใหม่และอัปเดตค่าที่ runtime ใช้โดยทันที
+bool sgBleSaveBound(const char *mac, const char *name) {
+  if (!mac || !name || !name[0]) return false;
+  uint8_t b[6];
+  if (!sgBleParseMac(mac, b)) return false;
+  char norm[18];
+  sgBleFormatMac(b, norm);
+  if (!sgPrefs.begin(SG_NVS_NAMESPACE, false)) return false;
+  const bool ok = sgPrefs.putString("ble_mac", norm) > 0 &&
+                  sgPrefs.putString("ble_name", name) > 0;
+  sgPrefs.end();
+  if (!ok) return false;
+  strncpy(sgBleBoundMac, norm, sizeof(sgBleBoundMac) - 1);
+  sgBleBoundMac[sizeof(sgBleBoundMac) - 1] = '\0';
+  strncpy(sgBleBoundName, name, sizeof(sgBleBoundName) - 1);
+  sgBleBoundName[sizeof(sgBleBoundName) - 1] = '\0';
+  sgBleBoundValid = true;
+  return true;
+}
+
+bool sgBleClearBound() {
+  if (!sgPrefs.begin(SG_NVS_NAMESPACE, false)) return false;
+  sgPrefs.remove("ble_mac");
+  sgPrefs.remove("ble_name");
+  sgPrefs.end();
+  sgBleBoundMac[0] = '\0';
+  sgBleBoundName[0] = '\0';
+  sgBleBoundValid = false;
+  return true;
+}
 
 // ล็อกหน้า Gauge เพื่อป้องกันการแตะเปลี่ยนหน้าโดยไม่ตั้งใจขณะขับขี่
 bool sgPageLockEnabled = false;
@@ -237,6 +321,10 @@ bool sgFactoryResetAllSettings() {
   if (!sgPrefs.begin(SG_NVS_NAMESPACE, false)) return false;
   const bool ok = sgPrefs.clear();
   sgPrefs.end();
+
+  sgBleBoundMac[0] = '\0';
+  sgBleBoundName[0] = '\0';
+  sgBleBoundValid = false;
 
   sgBrightnessMode = 0;
   sgThemeMode = 0;

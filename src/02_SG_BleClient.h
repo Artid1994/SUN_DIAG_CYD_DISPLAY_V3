@@ -2,9 +2,11 @@
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <string>
 
 #include "00_SG_Config.h"
 #include "01_SG_Model.h"
+#include "12_SG_NVStorage.h"
 #include "16_SG_Language.h"   // sgRpmDisplayAlpha / sgAfrDisplayFastAlpha / sgSmoothLevel
 
 void sgUpdateConnectionHealth();  // 06_SG_Engine.h (BLE packet freshness)
@@ -47,6 +49,13 @@ bool sgBtConnectWindowActive = false;
 uint32_t sgBtConnectWindowUntilMs = 0;
 uint32_t sgBtIdleOffDueMs = 0;
 
+// รายละเอียดตัวเครื่องที่พบในการสแกนสำหรับ Pair UI
+struct SgBleScanEntry {
+  char name[32];
+  char mac[18];
+  int8_t rssi;
+};
+
 // ============== ตัวแปรภายใน BLE Client ==============
 namespace sgBle {
   NimBLEClient *client = nullptr;
@@ -64,7 +73,22 @@ namespace sgBle {
   static char lineBuf[320];
   static size_t lineLen = 0;
   static bool discardLine = false;
+  static char targetMac[18] = "";       // MAC ที่ bind ไว้/ที่จะเชื่อต่อ
+  static bool scanPairMode = false;     // true = สแกนแสดงผล, false = auto-connect บน MAC ที่ bind
+  static char scanFilterMac[18] = "";
+  static portMUX_TYPE scanMux = portMUX_INITIALIZER_UNLOCKED;
+  static SgBleScanEntry scanList[6];
+  static uint8_t scanCount = 0;
+  static SgBleScanEntry scanSnapshot[6];
+  static uint8_t scanSnapshotCount = 0;
 }
+
+// Public APIs สำหรับ Pair UI / NVS binding
+const SgBleScanEntry *sgBleGetScanList(uint8_t *countOut);
+bool sgBleBindDevice(const char *mac, const char *name);
+bool sgBleUnbind();
+void sgBleStartPairScan();
+void sgBleStopPairScan();
 
 // ============== ตัวแยกค่า JSON แบบไม่ใช้ Heap ==============
 static bool sgBleFindField(const char *json, const char *key, char *out, size_t outSize) {
@@ -389,7 +413,7 @@ class SgBleClientCallbacks : public NimBLEClientCallbacks {
     sgConnectionHealth = SG_HEALTH_LOST;
     sgLastGoodFrameMs = 0;
     sgBle::telemetryResetLatch = false;
-    SG_PRINTLN("[BLE] Connected to SUN-DIAG-C2-BLE");
+    SG_PRINTLN("[BLE] Connected to %s", sgBle::targetMac[0] ? sgBle::targetMac : "SUN-DIAG-C2-BLE");
   }
 
   void onDisconnect(NimBLEClient *pClient, int reason) override {
@@ -409,27 +433,98 @@ class SgBleClientCallbacks : public NimBLEClientCallbacks {
   }
 };
 
+static void sgBleCopyScanSnapshot() {
+  portENTER_CRITICAL(&sgBle::scanMux);
+  memcpy(sgBle::scanSnapshot, sgBle::scanList, sizeof(sgBle::scanList));
+  sgBle::scanSnapshotCount = sgBle::scanCount;
+  portEXIT_CRITICAL(&sgBle::scanMux);
+}
+
+const SgBleScanEntry *sgBleGetScanList(uint8_t *countOut) {
+  sgBleCopyScanSnapshot();
+  if (countOut) *countOut = sgBle::scanSnapshotCount;
+  return sgBle::scanSnapshot;
+}
+
+static void sgBleAddScanResult(const NimBLEAdvertisedDevice *pDevice) {
+  if (!pDevice || !pDevice->haveName()) return;
+  const std::string name = pDevice->getName();
+  if (name.rfind("SUN-DIAG-", 0) != 0) return;
+
+  const std::string ms = pDevice->getAddress().toString();
+  char mac[18];
+  snprintf(mac, sizeof(mac), "%s", ms.c_str());
+
+  portENTER_CRITICAL(&sgBle::scanMux);
+  bool found = false;
+  for (uint8_t i = 0; i < sgBle::scanCount; ++i) {
+    if (strcmp(sgBle::scanList[i].mac, mac) == 0) {
+      strncpy(sgBle::scanList[i].name, name.c_str(), sizeof(sgBle::scanList[i].name) - 1);
+      sgBle::scanList[i].name[sizeof(sgBle::scanList[i].name) - 1] = '\0';
+      sgBle::scanList[i].rssi = pDevice->getRSSI();
+      found = true;
+      break;
+    }
+  }
+  if (!found && sgBle::scanCount < 6) {
+    SgBleScanEntry &e = sgBle::scanList[sgBle::scanCount++];
+    strncpy(e.name, name.c_str(), sizeof(e.name) - 1);
+    e.name[sizeof(e.name) - 1] = '\0';
+    strncpy(e.mac, mac, sizeof(e.mac) - 1);
+    e.mac[sizeof(e.mac) - 1] = '\0';
+    e.rssi = pDevice->getRSSI();
+  }
+  portEXIT_CRITICAL(&sgBle::scanMux);
+}
+
 class SgBleScanCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice *pDevice) override {
     if (!pDevice) return;
-    bool matchName = pDevice->haveName() &&
-                     pDevice->getName() == SG_BLE_DEVICE_NAME;
-    bool matchSvc = pDevice->haveServiceUUID() &&
-                    pDevice->isAdvertisingService(NimBLEUUID(SG_BLE_SERVICE_UUID));
-    if (matchName || matchSvc) {
-      if (sgBle::scan) sgBle::scan->stop();
-      sgBle::scanning = false;
-      if (sgBle::targetDevice) *sgBle::targetDevice = *pDevice;
-      sgBle::doConnect = true;
+
+    if (sgBle::scanPairMode) {
+      sgBleAddScanResult(pDevice);
+      if (sgBle::scanCount >= 6) {
+        if (sgBle::scan) sgBle::scan->stop();
+        sgBle::scanning = false;
+      }
+      return;
     }
+
+    // Auto mode: only the MAC saved in NVS may be connected. Never fall back
+    // to a name match when a binding exists.
+    if (sgBle::targetMac[0] == '\0') return;
+    const std::string ms = pDevice->getAddress().toString();
+    char mac[18];
+    snprintf(mac, sizeof(mac), "%s", ms.c_str());
+    if (strcmp(mac, sgBle::targetMac) != 0) return;
+
+    if (sgBle::targetDevice) *sgBle::targetDevice = *pDevice;
+    strncpy(sgBle::targetMac, mac, sizeof(sgBle::targetMac) - 1);
+    sgBle::targetMac[sizeof(sgBle::targetMac) - 1] = '\0';
+    if (sgBle::scan) sgBle::scan->stop();
+    sgBle::scanning = false;
+    sgBle::doConnect = true;
+  }
+
+  void onScanEnd(const NimBLEScanResults &, int) override {
+    sgBle::scanning = false;
   }
 };
 
 static SgBleClientCallbacks sgBleClientCb;
 static SgBleScanCallbacks sgBleScanCb;
 
-static void sgBleStartScan() {
-  if (!sgBle::stackReady || sgBle::scanning || sgBle::connected) return;
+static void sgBleStopScan() {
+  if (sgBle::scan && sgBle::scanning) {
+    sgBle::scan->stop();
+  }
+  sgBle::scanning = false;
+}
+
+static void sgBleStartScanMode(bool pairMode) {
+  if (!sgBle::stackReady) return;
+  if (sgBle::scanning) sgBleStopScan();
+
   if (!sgBle::scan) {
     sgBle::scan = NimBLEDevice::getScan();
     sgBle::scan->setScanCallbacks(&sgBleScanCb, true);
@@ -437,18 +532,30 @@ static void sgBleStartScan() {
     sgBle::scan->setWindow(80);
     sgBle::scan->setActiveScan(true);
   }
-  if (!sgBle::scan->start(0)) {
+
+  sgBle::scanPairMode = pairMode;
+  if (pairMode) {
+    sgBle::scanFilterMac[0] = '\0';
+    portENTER_CRITICAL(&sgBle::scanMux);
+    sgBle::scanCount = 0;
+    portEXIT_CRITICAL(&sgBle::scanMux);
+  } else {
+    if (!sgBle::targetMac[0]) return;
+    strncpy(sgBle::scanFilterMac, sgBle::targetMac, sizeof(sgBle::scanFilterMac) - 1);
+    sgBle::scanFilterMac[sizeof(sgBle::scanFilterMac) - 1] = '\0';
+  }
+
+  if (!sgBle::scan->start(8000)) {
     SG_PRINTLN("[BLE] Scan start failed");
     sgBle::scanning = false;
     return;
   }
   sgBle::scanning = true;
-  SG_PRINTLN("[BLE] Scanning...");
+  SG_PRINTLN(pairMode ? "[BLE] Pair scan..." : "[BLE] Auto scan bound MAC...");
 }
 
 static bool sgBleConnectAndSubscribe() {
-  if (!sgBle::targetDevice ||
-      (!sgBle::targetDevice->haveName() && !sgBle::targetDevice->haveServiceUUID())) return false;
+  if (!sgBle::targetDevice && !sgBle::targetMac[0]) return false;
   sgBle::writeChar = nullptr;
   if (!sgBle::client) {
     sgBle::client = NimBLEDevice::createClient();
@@ -457,7 +564,15 @@ static bool sgBleConnectAndSubscribe() {
   // ใช้ timeout ชัดเจน (3000 ms) แทน connect() เดิมที่รอ portMAX_DELAY
   // เพื่อไม่ให้ main loop ค้างนานเกินและไปให้ Task Watchdog จับ
   sgBle::client->setConnectTimeout(3000);
-  if (!sgBle::client->connect(sgBle::targetDevice, true, false, true)) {
+  bool ok = false;
+  if (sgBle::targetDevice) {
+    ok = sgBle::client->connect(sgBle::targetDevice, true, false, true);
+  } else {
+    // Bind ผ่าน MAC โดยตรง: ไม่ต้องรอ advertisement เพื่อเชื่อต่อ
+    NimBLEAddress addr(sgBle::targetMac, BLE_ADDR_PUBLIC);
+    ok = sgBle::client->connect(addr, true, false, true);
+  }
+  if (!ok) {
     SG_PRINTLN("[BLE] Connect failed (timeout 3s)");
     return false;
   }
@@ -590,7 +705,18 @@ void sgBleBeginInternal() {
   if (!sgBle::targetDevice) sgBle::targetDevice = new NimBLEAdvertisedDevice();
   NimBLEDevice::setMTU(247);
   sgBle::stackReady = true;
-  sgBleStartScan();
+
+  // โหลดค่าที่ bind ไว้จาก NVS; ถ้ามีจะสแกนเฉพาะ MAC นั้นเท่านั้น
+  sgBleLoadBound();
+  if (sgBleBoundValid) {
+    strncpy(sgBle::targetMac, sgBleBoundMac, sizeof(sgBle::targetMac) - 1);
+    sgBle::targetMac[sizeof(sgBle::targetMac) - 1] = '\0';
+    sgBleStartScanMode(false);
+  } else {
+    sgBle::targetMac[0] = '\0';
+    // ยังไม่ bind: ไม่ auto-connect เพื่อไม่ให้กระโดดไปตัวอื่น
+    sgBle::scanning = false;
+  }
 }
 
 void sgBleTask() {
@@ -637,9 +763,10 @@ void sgBleTask() {
   }
 
   if (!sgBle::connected && !sgBle::scanning) {
-    if (sgBle::reconnectDueMs == 0 || (int32_t)(millis() - sgBle::reconnectDueMs) >= 0) {
+    if (sgBle::targetMac[0] &&
+        (sgBle::reconnectDueMs == 0 || (int32_t)(millis() - sgBle::reconnectDueMs) >= 0)) {
       sgBle::reconnectDueMs = 0;
-      sgBleStartScan();
+      sgBleStartScanMode(false);
     }
   }
 }
@@ -675,6 +802,43 @@ void sgBleOpenConnectWindow() {
   sgBtConnectWindowUntilMs = millis() + 120000UL;
   sgBtIdleOffDueMs = 0;
   if (!sgBle::connected && !sgBle::scanning) {
-    sgBleStartScan();
+    sgBleStartScanMode(sgBle::targetMac[0] == '\0');
   }
+}
+
+// ============== Pair / Bind APIs ==============
+void sgBleStartPairScan() {
+  if (!sgBle::stackReady) return;
+  if (sgBle::connected) sgBleDisconnect();
+  sgBle::doConnect = false;
+  sgBleStartScanMode(true);
+}
+
+void sgBleStopPairScan() {
+  sgBleStopScan();
+}
+
+bool sgBleBindDevice(const char *mac, const char *name) {
+  if (!sgBleSaveBound(mac, name)) return false;
+  strncpy(sgBle::targetMac, sgBleBoundMac, sizeof(sgBle::targetMac) - 1);
+  sgBle::targetMac[sizeof(sgBle::targetMac) - 1] = '\0';
+  sgBle::targetDevice = nullptr;
+  sgBle::doConnect = false;
+  sgBleDisconnect();
+  sgBle::reconnectDueMs = 0;
+  // เชื่อต่อ MAC ใหม่ทันที (ไม่ต้องรอ advertisement)
+  sgBle::doConnect = true;
+  SG_PRINTLN("[BLE] Bound %s (%s)", sgBleBoundMac, sgBleBoundName);
+  return true;
+}
+
+bool sgBleUnbind() {
+  if (!sgBleClearBound()) return false;
+  sgBle::targetMac[0] = '\0';
+  sgBle::targetDevice = nullptr;
+  sgBle::doConnect = false;
+  sgBle::reconnectDueMs = 0;
+  sgBleDisconnect();
+  SG_PRINTLN("[BLE] Unbound");
+  return true;
 }

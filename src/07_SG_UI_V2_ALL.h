@@ -30,6 +30,7 @@
 #include "09_SG_Input.h"
 #include "11_SG_Backlight.h"
 #include "12_SG_NVStorage.h"
+#include "02_SG_BleClient.h"    // sgBleStartPairScan()/sgBleBindDevice()/scan list
 #include "16_SG_Language.h"
 #include "23_SG_DTC_Database.h"
 #include "25_SG_SmartHealth.h"
@@ -1844,6 +1845,20 @@ static uint32_t sActionUntil[4] = {0, 0, 0, 0};
 static bool sFactoryArmed = false;
 static uint32_t sFactoryArmedAt = 0;
 
+// BLE pair modal / trigger (Page 4)
+static lv_obj_t *sPairModal = nullptr;
+static lv_obj_t *sPairStatusName = nullptr;
+static lv_obj_t *sPairStatusMac = nullptr;
+static lv_obj_t *sPairNoDevices = nullptr;
+static lv_obj_t *sPairRow[6] = {nullptr};
+static lv_obj_t *sPairRowName[6] = {nullptr};
+static lv_obj_t *sPairRowMeta[6] = {nullptr};
+static lv_obj_t *sPairRowRssi[6] = {nullptr};
+static char sPairRowMacBuf[6][18] = {};
+static char sPairRowNameBuf[6][32] = {};
+static lv_obj_t *sPairTrigger = nullptr;
+static lv_obj_t *sPairTriggerLabel = nullptr;
+
 static void teardown() {
   sRoot = nullptr;
   for (int i = 0; i < 4; ++i) {
@@ -1856,6 +1871,16 @@ static void teardown() {
     sRowVal[i][0] = '\0';
   }
   sToast = sToastLabel = sEditBadge = nullptr;
+  sPairModal = sPairStatusName = sPairStatusMac = sPairNoDevices = nullptr;
+  sPairTrigger = sPairTriggerLabel = nullptr;
+  for (int i = 0; i < 6; ++i) {
+    sPairRow[i] = nullptr;
+    sPairRowName[i] = nullptr;
+    sPairRowMeta[i] = nullptr;
+    sPairRowRssi[i] = nullptr;
+    sPairRowMacBuf[i][0] = '\0';
+    sPairRowNameBuf[i][0] = '\0';
+  }
   // Lock/edit state is intentionally preserved here: build() calls teardown()
   // while rebuilding Page 4, and an active unlock must not be lost on rebuild.
   // resetForLeave()/p4Action()/sgSetPage() clear it explicitly.
@@ -2185,6 +2210,222 @@ static void p4ApplyTheme() {
   }
 }
 
+static void p4RefreshPairList();
+static void p4BuildPairModal(lv_obj_t *root);
+static void p4OpenPairModal();
+static void p4ClosePairModal();
+static void p4PairRowTap(lv_event_t *event);
+static void p4PairUnpair(lv_event_t *event);
+static void p4PairScan(lv_event_t *event);
+static void p4PairClose(lv_event_t *event);
+static void p4OnPairTrigger(lv_event_t *event);
+
+static lv_obj_t *p4MakePairButton(lv_obj_t *parent, int x, int y, int w, int h,
+                                 const char *txt, lv_color_t color,
+                                 lv_event_cb_t cb) {
+  lv_obj_t *b = lv_btn_create(parent);
+  lv_obj_set_pos(b, x, y);
+  lv_obj_set_size(b, w, h);
+  lv_obj_set_style_bg_color(b, sgThemeV3::card(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(b, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_color(b, color, LV_PART_MAIN);
+  lv_obj_set_style_radius(b, 3, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *l = lv_label_create(b);
+  lv_label_set_text(l, txt ? txt : "");
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_color(l, color, LV_PART_MAIN);
+  lv_obj_center(l);
+  if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+  return b;
+}
+
+static void p4RefreshPairList() {
+  if (!sPairModal) return;
+
+  uint8_t n = 0;
+  const SgBleScanEntry *list = sgBleGetScanList(&n);
+  for (int i = 0; i < 6; ++i) {
+    if (!sPairRow[i]) continue;
+    const bool show = (i < (int)n);
+    if (show) {
+      const SgBleScanEntry &e = list[i];
+      strncpy(sPairRowMacBuf[i], e.mac, sizeof(sPairRowMacBuf[i]) - 1);
+      sPairRowMacBuf[i][sizeof(sPairRowMacBuf[i]) - 1] = '\0';
+      strncpy(sPairRowNameBuf[i], e.name, sizeof(sPairRowNameBuf[i]) - 1);
+      sPairRowNameBuf[i][sizeof(sPairRowNameBuf[i]) - 1] = '\0';
+      sgThemeV3::setText(sPairRowName[i], e.name);
+      sgThemeV3::setText(sPairRowMeta[i], e.mac);
+      if (sgBleBoundValid && strcmp(e.mac, sgBleBoundMac) == 0) {
+        sgThemeV3::setText(sPairRowRssi[i], "OK");
+        sgThemeV3::setTextColor(sPairRowRssi[i], sgThemeV3::green());
+      } else {
+        char rssi[16];
+        snprintf(rssi, sizeof(rssi), "%d dBm", (int)e.rssi);
+        sgThemeV3::setText(sPairRowRssi[i], rssi);
+        sgThemeV3::setTextColor(sPairRowRssi[i], sgThemeV3::dim());
+      }
+    }
+    if (show) lv_obj_clear_flag(sPairRow[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sPairRow[i], LV_OBJ_FLAG_HIDDEN);
+  }
+
+  const bool empty = (n == 0);
+  if (sPairNoDevices) {
+    if (empty) lv_obj_clear_flag(sPairNoDevices, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sPairNoDevices, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  if (sPairStatusName && sPairStatusMac) {
+    if (sgBleBoundValid) {
+      sgThemeV3::setText(sPairStatusName, sgBleBoundName[0] ? sgBleBoundName : "SUN-DIAG-??????");
+      sgThemeV3::setText(sPairStatusMac, sgBleBoundMac);
+      sgThemeV3::setTextColor(sPairStatusName, sgThemeV3::green());
+      sgThemeV3::setTextColor(sPairStatusMac, sgThemeV3::text());
+    } else {
+      sgThemeV3::setText(sPairStatusName, "NOT BOUND");
+      sgThemeV3::setText(sPairStatusMac, "-");
+      sgThemeV3::setTextColor(sPairStatusName, sgThemeV3::red());
+      sgThemeV3::setTextColor(sPairStatusMac, sgThemeV3::dim());
+    }
+  }
+}
+
+static void p4PairRowTap(lv_event_t *event) {
+  const int i = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(event));
+  if (i < 0 || i >= 6) return;
+  uint8_t n = 0;
+  const SgBleScanEntry *list = sgBleGetScanList(&n);
+  if (i >= (int)n) return;
+  const SgBleScanEntry &e = list[i];
+  if (sgBleBindDevice(e.mac, e.name)) {
+    p4ShowToast("BOUND", sgThemeV3::card(), sgThemeV3::green(), 1500);
+  } else {
+    p4ShowToast("BIND FAILED", sgThemeV3::card(), sgThemeV3::red(), 1800);
+  }
+  p4RefreshPairList();
+}
+
+static void p4PairUnpair(lv_event_t *event) {
+  (void)event;
+  if (sgBleUnbind()) p4ShowToast("UNPAIRED", sgThemeV3::card(), sgThemeV3::amber(), 1500);
+  else p4ShowToast("UNPAIR FAILED", sgThemeV3::card(), sgThemeV3::red(), 1800);
+  p4RefreshPairList();
+}
+
+static void p4PairScan(lv_event_t *event) {
+  (void)event;
+  sgBleStartPairScan();
+  p4RefreshPairList();
+  p4ShowToast("SCANNING...", sgThemeV3::card(), sgThemeV3::cyan(), 1200);
+}
+
+static void p4PairClose(lv_event_t *event) {
+  (void)event;
+  p4ClosePairModal();
+}
+
+static void p4ClosePairModal() {
+  if (sPairModal) lv_obj_add_flag(sPairModal, LV_OBJ_FLAG_HIDDEN);
+  sgBleStopPairScan();
+}
+
+static void p4OpenPairModal() {
+  if (!sRoot) return;
+  if (!sPairModal) p4BuildPairModal(sRoot);
+  lv_obj_clear_flag(sPairModal, LV_OBJ_FLAG_HIDDEN);
+  p4RefreshPairList();
+  sgBleStartPairScan();
+}
+
+static void p4OnPairTrigger(lv_event_t *event) {
+  (void)event;
+  if (!p4TapAllowed(millis())) return;
+  if (!sUnlocked) {
+    p4ShowLockHint();
+    return;
+  }
+  if (sPairModal && !lv_obj_has_flag(sPairModal, LV_OBJ_FLAG_HIDDEN))
+    p4ClosePairModal();
+  else
+    p4OpenPairModal();
+}
+
+static void p4BuildPairModal(lv_obj_t *root) {
+  if (sPairModal || !root) return;
+
+  sPairModal = lv_obj_create(root);
+  lv_obj_set_pos(sPairModal, 0, 0);
+  lv_obj_set_size(sPairModal, 320, 240);
+  lv_obj_set_style_bg_color(sPairModal, lv_color_hex(0x000000), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(sPairModal, LV_OPA_80, LV_PART_MAIN);
+  lv_obj_set_style_border_width(sPairModal, 0, LV_PART_MAIN);
+  lv_obj_set_style_radius(sPairModal, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(sPairModal, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(sPairModal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(sPairModal, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(sPairModal, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t *card = sgThemeV3::rect(sPairModal, 6, 6, 308, 228, sgThemeV3::card(),
+                                  LV_OPA_COVER, 4);
+
+  sgThemeV3::label(card, "BLE PAIR", 12, 8, 240, sgThemeV3::text(),
+                   &lv_font_montserrat_14);
+  p4MakePairButton(card, 278, 8, 22, 20, "X", sgThemeV3::dim(), p4PairClose);
+
+  sPairStatusName = sgThemeV3::label(card, "NOT BOUND", 12, 32, 296,
+                                    sgThemeV3::red(), &lv_font_montserrat_12);
+  sPairStatusMac = sgThemeV3::label(card, "-", 12, 50, 296, sgThemeV3::dim(),
+                                   &lv_font_montserrat_10);
+
+  lv_obj_t *listBox = lv_obj_create(card);
+  lv_obj_clear_flag(listBox, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_pos(listBox, 10, 70);
+  lv_obj_set_size(listBox, 300, 132);
+  lv_obj_set_style_bg_opa(listBox, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_set_style_border_width(listBox, 0, LV_PART_MAIN);
+  lv_obj_set_style_radius(listBox, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(listBox, 0, LV_PART_MAIN);
+
+  for (int i = 0; i < 6; ++i) {
+    sPairRow[i] = lv_obj_create(listBox);
+    lv_obj_set_pos(sPairRow[i], 0, i * 21);
+    lv_obj_set_size(sPairRow[i], 296, 19);
+    lv_obj_set_style_bg_color(sPairRow[i], sgThemeV3::cardSub(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(sPairRow[i], LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(sPairRow[i], 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(sPairRow[i], sgThemeV3::border(), LV_PART_MAIN);
+    lv_obj_set_style_border_opa(sPairRow[i], LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(sPairRow[i], 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(sPairRow[i], 0, LV_PART_MAIN);
+    lv_obj_clear_flag(sPairRow[i], LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(sPairRow[i], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_user_data(sPairRow[i], (void *)(intptr_t)i);
+    lv_obj_add_event_cb(sPairRow[i], p4PairRowTap, LV_EVENT_CLICKED, nullptr);
+
+    sPairRowName[i] = sgThemeV3::label(sPairRow[i], "", 4, 2, 160,
+                                       sgThemeV3::text(), &lv_font_montserrat_10);
+    sPairRowMeta[i] = sgThemeV3::label(sPairRow[i], "", 166, 2, 104,
+                                       sgThemeV3::dim(), &lv_font_montserrat_10);
+    sPairRowRssi[i] = sgThemeV3::label(sPairRow[i], "", 272, 2, 20,
+                                       sgThemeV3::dim(), &lv_font_montserrat_10,
+                                       LV_TEXT_ALIGN_RIGHT);
+  }
+
+  sPairNoDevices = sgThemeV3::label(listBox, "NO SUN-DIAG DEVICES\nTAP SCAN TO RETRY",
+                                    0, 40, 296, sgThemeV3::dim(),
+                                    &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
+
+  p4MakePairButton(card, 10, 206, 110, 24, "UNPAIR", sgThemeV3::red(), p4PairUnpair);
+  p4MakePairButton(card, 124, 206, 88, 24, "SCAN", sgThemeV3::cyan(), p4PairScan);
+  p4MakePairButton(card, 216, 206, 94, 24, "CLOSE", sgThemeV3::dim(), p4PairClose);
+
+  p4RefreshPairList();
+}
+
 static void p4Action(int idx) {
   // TUNE shortcut: always go to Page 6 AF LOG, even before unlock.
   if (idx == P4_ROWS + 3) {
@@ -2396,7 +2637,7 @@ inline void build(lv_obj_t *root) {
   sToast = lv_obj_create(root);
   lv_obj_clear_flag(sToast, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_pos(sToast, 6, 184);
-  lv_obj_set_size(sToast, 308, 20);
+  lv_obj_set_size(sToast, 222, 20);
   lv_obj_set_style_bg_color(sToast, sgThemeV3::card(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sToast, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_border_width(sToast, 1, LV_PART_MAIN);
@@ -2412,6 +2653,27 @@ inline void build(lv_obj_t *root) {
   lv_obj_set_style_text_color(sToastLabel, sgThemeV3::red(), LV_PART_MAIN);
   lv_obj_center(sToastLabel);
   lv_obj_add_flag(sToast, LV_OBJ_FLAG_HIDDEN);
+
+  // Compact trigger: bottom-right strip above the action row.
+  sPairTrigger = lv_btn_create(root);
+  lv_obj_set_pos(sPairTrigger, 234, 184);
+  lv_obj_set_size(sPairTrigger, 80, 18);
+  lv_obj_set_style_bg_color(sPairTrigger, sgThemeV3::card(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(sPairTrigger, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(sPairTrigger, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_opa(sPairTrigger, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_color(sPairTrigger, sgThemeV3::cyan(), LV_PART_MAIN);
+  lv_obj_set_style_radius(sPairTrigger, 3, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(sPairTrigger, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(sPairTrigger, LV_OBJ_FLAG_SCROLLABLE);
+  sPairTriggerLabel = lv_label_create(sPairTrigger);
+  lv_label_set_text(sPairTriggerLabel, "BLE PAIR");
+  lv_obj_set_style_text_font(sPairTriggerLabel, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_color(sPairTriggerLabel, sgThemeV3::cyan(), LV_PART_MAIN);
+  lv_obj_center(sPairTriggerLabel);
+  lv_obj_add_event_cb(sPairTrigger, p4OnPairTrigger, LV_EVENT_CLICKED, nullptr);
+
+  p4BuildPairModal(root);
 
   lv_obj_add_event_cb(sRoot, sgSwipeHandler, LV_EVENT_GESTURE, nullptr);
 
@@ -2450,6 +2712,9 @@ inline void update() {
   }
   p4ApplyActionFonts();
   p4ApplyTheme();
+
+  if (sPairModal && !lv_obj_has_flag(sPairModal, LV_OBJ_FLAG_HIDDEN))
+    p4RefreshPairList();
 
   const uint8_t sel = (sSelRow == 0xFF) ? 0 : sSelRow;
   for (int i = 0; i < P4_ROWS; ++i) {
