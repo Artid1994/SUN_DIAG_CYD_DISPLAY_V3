@@ -562,6 +562,14 @@ static bool v3IsGearedModel() {
   return v3ContainsNoCase(sgModelName, "WAVE") || v3ContainsNoCase(sgModelName, "CUB");
 }
 
+inline float calibratedTpsPct() {
+  if (sTpsMaxV > sTpsMinV + 0.05f) {
+    return constrain((sgGauge.tpsVolt - sTpsMinV) * 100.0f /
+                         (sTpsMaxV - sTpsMinV), 0.0f, 100.0f);
+  }
+  return (float)sgGauge.tps;
+}
+
 static void v3LoadCal() {
   if (sCalPrefs.begin(V2_NVS_NS, true)) {
     sTpsMinV = sCalPrefs.getFloat(V2_NVS_MIN, 0.0f);
@@ -630,7 +638,6 @@ static void sOnCloseCalibration(lv_event_t *) { closeCalibration(); }
 inline void teardown() {
   sRoot = nullptr;
   sTopBar = nullptr;
-  memset(&sTopBar, 0, sizeof(sgThemeV3::TopBar));
   for (int i = 0; i < 30; ++i) sRpmSeg[i] = nullptr;
   sRpmValue = nullptr;
   sBleDot = sModelBadge = sModelLabel = nullptr;
@@ -691,11 +698,11 @@ inline void build(lv_obj_t *root) {
                               &lv_font_montserrat_20, LV_TEXT_ALIGN_LEFT);
 
   // Compact BLE status dot + model badge inside the RPM card header (no top bar).
-  sBleDot = sgThemeV3::rect(rpmCard, 294, 16, 6, 6, sgThemeV3::red(),
+  sBleDot = sgThemeV3::rect(rpmCard, 294, 4, 6, 6, sgThemeV3::red(),
                            LV_OPA_COVER, 10000);
   sModelBadge = lv_obj_create(rpmCard);
-  lv_obj_set_pos(sModelBadge, 206, 9);
-  lv_obj_set_size(sModelBadge, 82, 20);
+  lv_obj_set_pos(sModelBadge, 206, 2);
+  lv_obj_set_size(sModelBadge, 82, 16);
   lv_obj_set_style_bg_color(sModelBadge, sgThemeV3::cardSub(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sModelBadge, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_border_width(sModelBadge, 1, LV_PART_MAIN);
@@ -710,10 +717,10 @@ inline void build(lv_obj_t *root) {
   lv_obj_set_style_text_color(sModelLabel, sgThemeV3::text(), LV_PART_MAIN);
   lv_obj_center(sModelLabel);
 
-  // 30 segments: x=9+i*10, w=8, gap=2, bottom y=36, 8px -> 20px.
+  // 30 segments: x=9+i*10, w=8, gap=2, bottom y=36, max height 12px.
   for (int i = 0; i < 30; ++i) {
     const int x = 9 + i * 10;
-    const int h = 8 + (i * 12) / 29;
+    const int h = 6 + (i * 6) / 29;
     sRpmSeg[i] = sgThemeV3::rect(rpmCard, x, 36 - h, 8, h,
                                 sgThemeV3::cardSub(), LV_OPA_COVER, 1);
   }
@@ -768,7 +775,7 @@ inline void build(lv_obj_t *root) {
   lv_obj_set_style_bg_opa(sTempBar, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_obj_set_style_radius(sTempBar, 3, LV_PART_INDICATOR);
   p1Pill(sTempCard, 114, 64, 16, sgThemeV3::green(), sgThemeV3::bg(),
-         "[ NORMAL ]", &sTempPill, &sTempStatus);
+         "NORMAL", &sTempPill, &sTempStatus);
 
   // ---- Bottom: TPS (x=6,y=192,w=151,h=44) - clickable calibration --------
   lv_obj_t *tpsCard = p1Card(root, 6, 192, 151, 44, sgThemeV3::border(), nullptr);
@@ -939,17 +946,13 @@ inline void update(uint32_t now) {
   lv_obj_set_style_bg_color(sTempPill,
                            tempAlert ? sgThemeV3::red() : sgThemeV3::green(),
                            LV_PART_MAIN);
-  sgThemeV3::setText(sTempStatus, tempAlert ? "[ HOT! ]" : "[ NORMAL ]");
+  sgThemeV3::setText(sTempStatus, tempAlert ? "HOT!" : "NORMAL");
   sgThemeV3::setTextColor(sTempStatus,
                           tempAlert ? lv_color_hex(0xFFFFFF) : sgThemeV3::bg());
   lv_bar_set_value(sTempBar, tempValid ? (int32_t)tempC : 30, LV_ANIM_OFF);
 
   // ---- Bottom: TPS --------------------------------------------------------
-  float tpsPct = (float)sgGauge.tps;
-  if (sTpsMaxV > sTpsMinV + 0.05f) {
-    tpsPct = constrain((sgGauge.tpsVolt - sTpsMinV) * 100.0f / (sTpsMaxV - sTpsMinV),
-                       0.0f, 100.0f);
-  }
+  float tpsPct = calibratedTpsPct();
   snprintf(buf, sizeof(buf), "%u%%", (unsigned)(tpsPct + 0.5f));
   sgThemeV3::setText(sTpsValue, buf);
   lv_color_t tpsColor = tpsPct >= 90.0f ? sgThemeV3::amber() : sgThemeV3::text();
@@ -992,16 +995,17 @@ static constexpr int P2_SLOTS = P2_COLS * P2_ROWS;              /* 8 per subpage
 static constexpr int P2_SUB_PAGES = 3;
 static constexpr int P2_SLOT_TOTAL = P2_SUB_PAGES * P2_SLOTS;    /* 24 */
 static constexpr int P2_CARD_W = 152;
-static constexpr int P2_CARD_H = 46;
+static constexpr int P2_CARD_H = 50;
 static constexpr int P2_X0 = 5;
 static constexpr int P2_X1 = 163;
 static constexpr int P2_Y0 = 4;
-static constexpr int P2_GAP_Y = 4;
-static constexpr int P2_NAV_Y = 204;
-static constexpr int P2_NAV_H = 32;
+static constexpr int P2_GAP_Y = 5;
+static constexpr int P2_NAV_Y = 220;
+static constexpr int P2_NAV_H = 16;
 
 static lv_obj_t *sRoot = nullptr;
 static lv_obj_t *sCell[P2_SLOT_TOTAL] = {nullptr};
+static lv_obj_t *sCellCard[P2_SLOT_TOTAL] = {nullptr};
 static lv_obj_t *sCellName[P2_SLOT_TOTAL] = {nullptr};
 static lv_obj_t *sCellAccent[P2_SLOT_TOTAL] = {nullptr};
 static char sCellText[P2_SLOT_TOTAL][24] = {};
@@ -1150,7 +1154,6 @@ static void p2RefreshChart() {
     sP2ChartY[j] = (lv_coord_t)(v * 100.0f);
   }
   lv_chart_set_ext_y_array(sChart, sChartSeries, sP2ChartY);
-  lv_chart_set_ext_x_array(sChart, sChartSeries, sP2ChartX);
 
   if (sModalMin) {
     char buf[40];
@@ -1180,7 +1183,7 @@ static void p2OpenModal(int sensor) {
 }
 
 static void p2CardTap(lv_event_t *event) {
-  const int i = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(event));
+  const int i = (int)(intptr_t)lv_event_get_user_data(event);
   if (i < 0 || i >= P2_SLOT_TOTAL) return;
   p2OpenModal(P2_SLOT_SENSOR[i]);
 }
@@ -1190,8 +1193,9 @@ static void p2ShowSubpage(int sub) {
   if (sSubPage == sub) return;
   sSubPage = (uint8_t)sub;
   for (int i = 0; i < P2_SLOT_TOTAL; ++i) {
-    if (P2_SLOT_SUB[i] == sSubPage) lv_obj_clear_flag(sCell[i], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(sCell[i], LV_OBJ_FLAG_HIDDEN);
+    if (!sCellCard[i]) continue;
+    if (P2_SLOT_SUB[i] == sSubPage) lv_obj_clear_flag(sCellCard[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sCellCard[i], LV_OBJ_FLAG_HIDDEN);
   }
   if (sPageLabel) {
     char buf[24];
@@ -1212,12 +1216,14 @@ static void p2NextClick(lv_event_t *) {
 
 static void p2BuildCard(int i) {
   const int sensor = P2_SLOT_SENSOR[i];
-  const int col = i % P2_COLS;
-  const int row = i / P2_COLS;
+  const int local = i % P2_SLOTS;
+  const int col = local % P2_COLS;
+  const int row = local / P2_COLS;
   const int x = (col == 0) ? P2_X0 : P2_X1;
   const int y = P2_Y0 + row * (P2_CARD_H + P2_GAP_Y);
 
   lv_obj_t *cell = sgThemeV3::v3Slot(sRoot, x, y, P2_CARD_W, P2_CARD_H);
+  sCellCard[i] = cell;
   lv_obj_t *bg = sgThemeV3::rect(cell, 0, 0, P2_CARD_W, P2_CARD_H,
                                 sgThemeV3::card(), LV_OPA_COVER, 3);
   p2MakeCard(bg, sgThemeV3::card());
@@ -1229,9 +1235,9 @@ static void p2BuildCard(int i) {
       bg, sensor >= 0 ? P2_NAMES[sensor] : "EMPTY", 8, 3, 112,
       sgThemeV3::dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_LEFT);
 
-  lv_obj_t *unitBg = sgThemeV3::rect(bg, 124, 3, 24, 15,
+  lv_obj_t *unitBg = sgThemeV3::rect(bg, 112, 3, 36, 15,
                                     sgThemeV3::cardSub(), LV_OPA_COVER, 8);
-  sgThemeV3::label(unitBg, sensor >= 0 ? P2_UNITS[sensor] : "", 0, 0, 24,
+  sgThemeV3::label(unitBg, sensor >= 0 ? P2_UNITS[sensor] : "", 0, 0, 36,
                    sgThemeV3::dim(), &lv_font_montserrat_10,
                    LV_TEXT_ALIGN_CENTER);
 
@@ -1272,7 +1278,7 @@ static void p2BuildNav() {
 
   makeBtn(sRoot, 20, "< PREV", sgThemeV3::accent(), &sPrevBtn);
   makeBtn(sRoot, 204, "NEXT >", sgThemeV3::accent(), &sNextBtn);
-  sPageLabel = sgThemeV3::label(sRoot, "PAGE 1/3", 112, P2_NAV_Y + 4, 96,
+  sPageLabel = sgThemeV3::label(sRoot, "PAGE 1/3", 112, P2_NAV_Y + 1, 96,
                                sgThemeV3::text(), &lv_font_montserrat_12,
                                LV_TEXT_ALIGN_CENTER);
 
@@ -1314,7 +1320,6 @@ static void p2BuildModal() {
                                      LV_CHART_AXIS_PRIMARY_Y);
   lv_chart_set_series_color(sChart, sChartSeries, sgThemeV3::accent());
   for (int i = 0; i < 60; ++i) sP2ChartX[i] = i;
-  lv_chart_set_ext_x_array(sChart, sChartSeries, sP2ChartX);
   lv_chart_set_ext_y_array(sChart, sChartSeries, sP2ChartY);
 
   lv_obj_t *xBtn = lv_btn_create(sModal);
@@ -1346,6 +1351,7 @@ static void teardown() {
   sChart = nullptr;
   for (int i = 0; i < P2_SLOT_TOTAL; ++i) {
     sCell[i] = nullptr;
+    sCellCard[i] = nullptr;
     sCellName[i] = nullptr;
     sCellAccent[i] = nullptr;
     sCellText[i][0] = '\0';
@@ -1361,7 +1367,7 @@ static float p2SensorFloat(int i) {
                    ? (float)sgGauge.speedKmh : 0.0f;
     case 2: return (sgGauge.afr > 0.1f) ? sgFuelScaledAfr(sgGauge.afr) : 0.0f;
     case 3: return (float)sgGauge.tempC;
-    case 4: return (float)sgGauge.tps;
+    case 4: return sgPage1V2::calibratedTpsPct();
     case 5: return (float)sgGauge.batteryV;
     case 6: return (float)sgGauge.ignitionDeg;
     case 7: return (float)sgGauge.injectorMs;
@@ -1427,7 +1433,7 @@ static void p2SensorText(int i, char *out, size_t n, lv_color_t &color,
       break;
     }
     case 4:
-      snprintf(out, n, "%.1f%%", (double)sgGauge.tps);
+      snprintf(out, n, "%.1f%%", (double)sgPage1V2::calibratedTpsPct());
       break;
     case 5:
       snprintf(out, n, "%.1fV", (double)sgGauge.batteryV);
@@ -1680,21 +1686,21 @@ inline void build(lv_obj_t *root) {
   sSummary = sgThemeV3::label(banner, "CUR 0  PAST 0  TOTAL 0", 6, 28, 300,
                               sgThemeV3::accent(), &lv_font_montserrat_10);
 
-  // Fault-code box x=5,y=50,w=310,h=118 with a 2px crimson top bar.
-  lv_obj_t *box = sgThemeV3::rect(root, 5, 50, 310, 118, sgThemeV3::card(), LV_OPA_COVER, 3);
+  // Fault-code box x=5,y=50,w=310,h=136 with a 2px crimson top bar.
+  lv_obj_t *box = sgThemeV3::rect(root, 5, 50, 310, 136, sgThemeV3::card(), LV_OPA_COVER, 3);
   p3MakeCard(box, sgThemeV3::card());
   sgThemeV3::rect(box, 0, 0, 310, 2, sgThemeV3::red(), LV_OPA_COVER, 0);
   sgThemeV3::label(box, "FAULT CODES (MAX 5)", 6, 4, 300, sgThemeV3::dim(), &lv_font_montserrat_10);
   sList = sgThemeV3::label(box, "--", 6, 19, 300, sgThemeV3::text(), &sg_font_thai_14);
 
-  sBtnRead = p3Button(root, 5, 170, 152, 34, "READ DTC", sgThemeV3::accent());
-  sBtnClear = p3Button(root, 163, 170, 152, 34, "CLEAR DTC", sgThemeV3::red());
+  sBtnRead = p3Button(root, 5, 188, 152, 34, "READ DTC", sgThemeV3::accent());
+  sBtnClear = p3Button(root, 163, 188, 152, 34, "CLEAR DTC", sgThemeV3::red());
   sBtnReadLabel = lv_obj_get_child(sBtnRead, 0);
   sBtnClearLabel = lv_obj_get_child(sBtnClear, 0);
   lv_obj_add_event_cb(sBtnRead, sOnDtcReadClick, LV_EVENT_CLICKED, nullptr);
   lv_obj_add_event_cb(sBtnClear, sOnDtcClearClick, LV_EVENT_CLICKED, nullptr);
 
-  sHint = sgThemeV3::label(root, "IO35: TAP NEXT | HOLD 0.8s READ/CLEAR", 6, 206, 308,
+  sHint = sgThemeV3::label(root, "IO35: TAP NEXT | HOLD 0.8s READ/CLEAR", 6, 226, 308,
                            sgThemeV3::dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
   lv_obj_add_event_cb(sRoot, sgSwipeHandler, LV_EVENT_GESTURE, nullptr);
 }
@@ -1792,9 +1798,9 @@ namespace sgPage4V2 {
 
 static constexpr int P4_ROWS = 8;
 static constexpr int P4_CARD_W = 154;
-static constexpr int P4_CARD_H = 40;
-static constexpr int P4_ROW_Y[4] = {4, 44, 84, 124};
-static constexpr int P4_ACTION_Y = 209;
+static constexpr int P4_CARD_H = 44;
+static constexpr int P4_ROW_Y[4] = {4, 48, 92, 136};
+static constexpr int P4_ACTION_Y = 206;
 static constexpr int P4_ACTION_H = 30;
 static constexpr int P4_ACTION_W = 74;
 
@@ -2387,7 +2393,7 @@ inline void build(lv_obj_t *root) {
 
   sToast = lv_obj_create(root);
   lv_obj_clear_flag(sToast, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_pos(sToast, 6, 187);
+  lv_obj_set_pos(sToast, 6, 184);
   lv_obj_set_size(sToast, 308, 20);
   lv_obj_set_style_bg_color(sToast, sgThemeV3::card(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sToast, LV_OPA_COVER, LV_PART_MAIN);
@@ -2456,7 +2462,7 @@ inline void update() {
 
   for (int i = 0; i < 4; ++i) {
     const bool on = sUnlocked && (sel == (uint8_t)(P4_ROWS + i));
-    lv_obj_set_style_border_width(sActionBtn[i], 0, LV_PART_MAIN);
+    lv_obj_set_style_border_width(sActionBtn[i], on ? 2 : 1, LV_PART_MAIN);
     lv_obj_set_style_border_color(sActionBtn[i], on ? sgThemeV3::accent() : p4ActionColor(i), LV_PART_MAIN);
     if (sActionUntil[i] == 0) {
       sgThemeV3::setTextColor(sActionLabel[i], on ? sgThemeV3::accent() : p4ActionColor(i));
@@ -3311,7 +3317,7 @@ void backgroundTick() {
           }
         }
 
-        if (!s201Locked && sDistM < 201.0f && newDist >= 201.0f) {
+        if (!s201Locked && prevDist < 201.0f && newDist >= 201.0f) {
           const float span = newDist - prevDist;
           const float frac = span > 0.0f ? (201.0f - prevDist) / span : 1.0f;
           const float f = frac < 0.0f ? 0.0f : (frac > 1.0f ? 1.0f : frac);
@@ -3382,10 +3388,10 @@ void build(lv_obj_t *root) {
   // เปลี่ยน) ต้องคง run ที่กำลังวิ่งหรือรอบที่จบ DONE ไว้ให้แสดงและใช้ต่อ
   // การล้าง run ทำได้เฉพาะการ hold reset และการเริ่มรอบใหม่ (ARMED -> RUNNING)
 
-  // Left hero: live GPS speed (x=6..180, y=4..84)
-  lv_obj_t *left = makeCard(root, 6, 4, 174, 80, p5Red());
+  // Left hero: live GPS speed (x=6..180, y=4..92)
+  lv_obj_t *left = makeCard(root, 6, 4, 174, 88, p5Red());
   makeLabel(left, "LIVE GPS SPEED", 6, 0, 120, p5Dim(), &lv_font_montserrat_10);
-  sSatLabel = makeLabel(left, "[0 SAT]", 140, 0, 36, p5Dim(), &lv_font_montserrat_10,
+  sSatLabel = makeLabel(left, "[0 SAT]", 116, 0, 54, p5Dim(), &lv_font_montserrat_10,
                         LV_TEXT_ALIGN_RIGHT);
   sSpeed = makeLabel(left, "--", 6, 11, 160, p5Text(), &lv_font_montserrat_16,
                      LV_TEXT_ALIGN_CENTER);
@@ -3397,8 +3403,8 @@ void build(lv_obj_t *root) {
   sPeakLabel = makeLabel(left, "Peak: +0.00G", 6, 44, 128, p5Dim(),
                          &lv_font_montserrat_10, LV_TEXT_ALIGN_RIGHT);
 
-  // Right hero: top speed + delta (201m) + ECU snapshot (x=186..314, y=26..106)
-  lv_obj_t *right = makeCard(root, 186, 4, 128, 80, p5Red());
+  // Right hero: top speed + delta (201m) + ECU snapshot (x=186..314, y=4..92)
+  lv_obj_t *right = makeCard(root, 186, 4, 128, 88, p5Red());
   makeLabel(right, "TOP SPEED (NVS)", 4, 2, 120, p5Dim(), &lv_font_montserrat_10);
   sDeltaTitle = makeLabel(right, "DELTA (201M)", 4, 16, 120, p5Dim(),
                           &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
@@ -3409,48 +3415,48 @@ void build(lv_obj_t *root) {
   sSnapshot = makeLabel(right, "@-- RPM | AFR --", 4, 64, 120, p5Dim(),
                         &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
 
-  // Middle: 0-60, 0-100, 201m, trap speed (y=88..172, four 74-wide cards)
-  lv_obj_t *card60 = makeCard(root, 6, 88, 74, 84, p5Red());
+  // Middle: 0-60, 0-100, 201m, trap speed (y=96..208, four 74-wide cards)
+  lv_obj_t *card60 = makeCard(root, 6, 96, 74, 112, p5Red());
   makeLabel(card60, "0-60 KM/H", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
-  sTime60 = makeLabel(card60, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
+  sTime60 = makeLabel(card60, "--.--s", 4, 34, 66, p5Text(), &lv_font_montserrat_20,
                       LV_TEXT_ALIGN_CENTER);
-  sBest60 = makeLabel(card60, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
+  sBest60 = makeLabel(card60, "BEST --.--s", 4, 78, 66, p5Dim(), &lv_font_montserrat_10,
                       LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *card100 = makeCard(root, 84, 88, 74, 84, p5Red());
+  lv_obj_t *card100 = makeCard(root, 84, 96, 74, 112, p5Red());
   makeLabel(card100, "0-100 KM/H", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
-  sTime100 = makeLabel(card100, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
+  sTime100 = makeLabel(card100, "--.--s", 4, 34, 66, p5Text(), &lv_font_montserrat_20,
                        LV_TEXT_ALIGN_CENTER);
-  sBest100 = makeLabel(card100, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
+  sBest100 = makeLabel(card100, "BEST --.--s", 4, 78, 66, p5Dim(), &lv_font_montserrat_10,
                        LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *card201 = makeCard(root, 162, 88, 74, 84, p5Red());
+  lv_obj_t *card201 = makeCard(root, 162, 96, 74, 112, p5Red());
   makeLabel(card201, "201M (1/8)", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
-  sTime201 = makeLabel(card201, "--.--s", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
+  sTime201 = makeLabel(card201, "--.--s", 4, 34, 66, p5Text(), &lv_font_montserrat_20,
                        LV_TEXT_ALIGN_CENTER);
-  sBest201 = makeLabel(card201, "BEST --.--s", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
+  sBest201 = makeLabel(card201, "BEST --.--s", 4, 78, 66, p5Dim(), &lv_font_montserrat_10,
                        LV_TEXT_ALIGN_CENTER);
 
-  lv_obj_t *cardTrap = makeCard(root, 240, 88, 74, 84, p5Red());
+  lv_obj_t *cardTrap = makeCard(root, 240, 96, 74, 112, p5Red());
   makeLabel(cardTrap, "TRAP SPD", 4, 4, 66, p5Dim(), &lv_font_montserrat_10,
             LV_TEXT_ALIGN_CENTER);
-  sTrapSpeed = makeLabel(cardTrap, "--", 4, 30, 66, p5Text(), &lv_font_montserrat_20,
+  sTrapSpeed = makeLabel(cardTrap, "--", 4, 34, 66, p5Text(), &lv_font_montserrat_20,
                          LV_TEXT_ALIGN_CENTER);
-  sBestTrap = makeLabel(cardTrap, "BEST --", 4, 60, 66, p5Dim(), &lv_font_montserrat_10,
+  sBestTrap = makeLabel(cardTrap, "BEST --", 4, 78, 66, p5Dim(), &lv_font_montserrat_10,
                         LV_TEXT_ALIGN_CENTER);
 
-  // Footer strip (y=189..207)
-  lv_obj_t *footer = makeRect(root, 4, 189, 312, 18, p5Surface(), LV_OPA_COVER, 3);
+  // Footer strip (y=222..238)
+  lv_obj_t *footer = makeRect(root, 4, 222, 312, 16, p5Surface(), LV_OPA_COVER, 3);
   p5MakeCard(footer, p5Surface());
   lv_obj_set_style_border_width(footer, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(footer, sgThemeV3::border(), LV_PART_MAIN);
   lv_obj_set_style_border_opa(footer, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_t *footerRule = makeRect(root, 4, 189, 312, 1, p5Red(), LV_OPA_20, 0);
+  lv_obj_t *footerRule = makeRect(root, 4, 222, 312, 1, p5Red(), LV_OPA_20, 0);
   makeLabel(root, "IO35: TAP=NEXT | HOLD=RESET | 2xHOLD=CLR NVS",
-            4, 193, 312, p5Dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
+            4, 225, 312, p5Dim(), &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
 
   lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(root, sgPage5SwipeHandler, LV_EVENT_GESTURE, NULL);

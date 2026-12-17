@@ -31,23 +31,22 @@
  *   update() paints LVGL widgets only when isBuilt is true and contains NO
  *   sampling code, so accumulation happens in exactly one place.
  *
- * RPM BUCKETS (12 rows, real-world bins; nearest bin, lower bin on tie)
+ * RPM BUCKETS (12 rows, exact 1000 RPM starts; row 11 also holds >=12000)
  *   row 0:   1000
- *   row 1:   1500
- *   row 2:   2000
- *   row 3:   2500
- *   row 4:   3000
- *   row 5:   4000
- *   row 6:   5000
- *   row 7:   6000
- *   row 8:   7000
- *   row 9:   8000
- *   row 10:  9000
- *   row 11:  10000+ (rpm > 10000 clamped to row 11)
- *   kRpmBins[] holds the bin start values and rpmRow() maps the live rpm to the
- *   nearest bin: rpm <= (lo + hi) / 2 belongs to the lower bin (tie goes down),
- *   otherwise to the upper bin. The same function drives logging and
- *   FOLLOW/highlighting, so the active cell always matches the logged cell.
+ *   row 1:   2000
+ *   row 2:   3000
+ *   row 3:   4000
+ *   row 4:   5000
+ *   row 5:   6000
+ *   row 6:   7000
+ *   row 7:   8000
+ *   row 8:   9000
+ *   row 9:   10000
+ *   row 10:  11000
+ *   row 11:  12000+ (rpm >= 12000 clamped to row 11)
+ *   kRpmBins[] holds the bin starts and rpmRow() maps live rpm to the row
+ *   whose start is the next threshold > rpm. The same function drives logging
+ *   and FOLLOW/highlighting, so the active cell always matches the logged cell.
  *
  * TPS COLUMNS (8)
  *   0, 5, 10, 20, 35, 50, 75, 100 %
@@ -70,9 +69,9 @@
  *   is never taken twice for the same tick and the rate cannot exceed 10 Hz.
  *
  * LAYOUT (320x240)
- *   top bar      y   0.. 23   (sgThemeV3::buildTopBar paints 320x24 incl. rule at 23)
- *   control strip y  25.. 47   tabs [AFR][IGN][INJ] left, [REC/STOP][FOLLOW][CLEAR] right
- *   matrix grid  y  50..218   TPS header 50..61, 8 visible rows 62..214 (19 px each),
+ *   frameless    y    0..239  (no top bar)
+ *   control strip y   4.. 26  tabs [AFR][IGN][INJ] left, [REC/STOP][FOLLOW][CLEAR] right
+ *   matrix grid  y  29..220 TPS header 29..40, 12 rows x 15 px 40..220,
  *                            left RPM column 0..43, 8 data columns x=44..316 (34 px)
  *   footer bar   y 220..238   REC indicator, CELL xx/96, live RPM/TPS, PTS count
  *
@@ -89,7 +88,7 @@
  *   onHold08s()    cycle mode AFR -> IGN -> INJ -> AFR (same action as the tabs)
  *
  * PERFORMANCE: only the active cell label is refreshed every frame (1 label).
- * 64 labels on a scroll change, 96 on mode change / rebuild / CLEAR. Dirty flags
+ * 96 labels on scroll/mode change / rebuild / CLEAR. Dirty flags
  * prevent per-frame full-grid refreshes. No label zoom/scaling transform.
  * Accumulation happens only in backgroundTick(); update() only paints.
  */
@@ -98,7 +97,7 @@
 // 09 back. Processing 09 first lets the theme (sgThemeV3) be fully defined before
 // 09's own code is compiled, matching the order used by main.cpp.
 #include "09_SG_Input.h"        // pulls 07_SG_UI_V2_ALL.h (sgThemeV3) + project helpers
-#include "07_SG_UI_V2_ALL.h"    // sgThemeV3::buildTopBar/updateTopBar, palette, rect/label/setText
+#include "07_SG_UI_V2_ALL.h"    // palette, rect/label/setText helpers
 #include "02_SG_BleClient.h"    // sgBleIsConnected()
 #include "01_SG_Model.h"        // sgGauge: rpm (live display)/rpmFiltered/tps/afr/ignitionDeg/injectorMs
 #include "00_SG_Config.h"       // project config / sgThemeMode
@@ -154,12 +153,10 @@ static lv_obj_t *sCellTxt = nullptr;
 static lv_obj_t *sRpmTpsTxt = nullptr;
 static lv_obj_t *sPtsTxt = nullptr;
 
-static sgThemeV3::TopBar sTopBar;
-
 static uint8_t sMode = MODE_AFR;
 static bool sRecording = true;
 static bool sFollow = true;
-static uint8_t sViewTop = 0;       // first visible RPM row (0..4)
+static uint8_t sViewTop = 0;       // retained for compatibility; always 0 now
 static uint16_t sActiveIdx = 0xFFFF; // 0xFFFF = no live cell
 static uint32_t sLastSampleMs = 0;
 static uint32_t sLastFooterMs = 0;
@@ -182,19 +179,15 @@ inline lv_color_t modeColor(uint8_t m) {
 
 // Real-world RPM row starts (12 rows). Both logging and FOLLOW/highlighting
 // use this same mapping so the active cell always matches the logged cell.
-static const uint16_t kRpmBins[12] = { 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000 };
+static const uint16_t kRpmBins[12] = { 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000 };
 
 inline uint8_t rpmRow(uint16_t rpm) {
   if (rpm <= kRpmBins[0]) return 0U; // 1000 and below (callers gate >= 1000)
+  if (rpm >= kRpmBins[AF_ROWS - 1U]) return AF_ROWS - 1U; // 12000+ -> row 11
   for (uint8_t r = 1U; r < AF_ROWS; ++r) {
-    const uint16_t lo = kRpmBins[r - 1U];
-    const uint16_t hi = kRpmBins[r];
-    if (rpm <= hi) {
-      // Nearest bin; exact midpoint tie goes to the lower bin.
-      return (rpm <= (uint16_t)((lo + hi) / 2U)) ? (uint8_t)(r - 1U) : r;
-    }
+    if (rpm < kRpmBins[r]) return (uint8_t)(r - 1U);
   }
-  return 11U; // rpm > 10000 (and any unexpected high value) clamped to row 11
+  return AF_ROWS - 1U;
 }
 
 inline uint8_t tpsCol(float tps) {
@@ -263,16 +256,14 @@ inline void refreshControls();
 
 inline void updateHighlight() {
   if (sHighlight == nullptr) return;
-  const bool has = (sActiveIdx != 0xFFFF);
-  const uint8_t row = has ? (uint8_t)(sActiveIdx / AF_COLS) : 0U;
-  const bool visible = has && (row >= sViewTop) && (row < (uint8_t)(sViewTop + 8U));
-  if (!visible) {
+  if (sActiveIdx == 0xFFFF) {
     lv_obj_add_flag(sHighlight, LV_OBJ_FLAG_HIDDEN);
     return;
   }
+  const uint8_t row = (uint8_t)(sActiveIdx / AF_COLS);
   lv_obj_clear_flag(sHighlight, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_pos(sHighlight, 44 + (int)(sActiveIdx % AF_COLS) * 34, 62 + (int)row * 19);
-  lv_obj_set_size(sHighlight, 34, 19);
+  lv_obj_set_pos(sHighlight, 44 + (int)(sActiveIdx % AF_COLS) * 34, 40 + (int)row * 15);
+  lv_obj_set_size(sHighlight, 34, 15);
   lv_obj_set_style_bg_opa(sHighlight, LV_OPA_20, LV_PART_MAIN);
   lv_obj_set_style_border_width(sHighlight, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(sHighlight, modeColor(sMode), LV_PART_MAIN);
@@ -280,6 +271,8 @@ inline void updateHighlight() {
 
 inline void updateRowVisibility();
 
+// With all 12 rows allocated at 15 px inside y=40..220, every cell and every
+// row label is always visible; there is no scroll window or hidden row.
 inline void refreshAll() {
   for (uint16_t i = 0; i < AF_CELLS; ++i) setCellText(i);
   updateRowVisibility();
@@ -287,30 +280,18 @@ inline void refreshAll() {
   updateHighlight();
 }
 
-inline void refreshVisible() {
-  updateRowVisibility();
-  for (uint8_t r = sViewTop; r < (uint8_t)(sViewTop + 8U); ++r)
-    for (uint8_t c = 0; c < AF_COLS; ++c) setCellText((uint16_t)r * AF_COLS + c);
-}
+inline void refreshVisible() { refreshAll(); }
 
 inline void refreshActive() {
   if (sActiveIdx != 0xFFFF) setCellText(sActiveIdx);
 }
 
-// Only the 8 rows in the viewport may be drawable; rows 8-11 are created for
-// scroll data but hidden so they cannot paint over the footer/off-screen.
+// All 96 cells and all 12 row labels are always visible (no scroll window).
 inline void updateRowVisibility() {
-  for (uint16_t i = 0; i < AF_CELLS; ++i) {
-    const uint8_t row = (uint8_t)(i / AF_COLS);
-    const bool show = (row >= sViewTop) && (row < (uint8_t)(sViewTop + 8U));
-    if (show) lv_obj_clear_flag(sCellLabel[i], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(sCellLabel[i], LV_OBJ_FLAG_HIDDEN);
-  }
-  for (uint8_t r = 0; r < AF_ROWS; ++r) {
-    const bool show = (r >= sViewTop) && (r < (uint8_t)(sViewTop + 8U));
-    if (show) lv_obj_clear_flag(sRowLabel[r], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(sRowLabel[r], LV_OBJ_FLAG_HIDDEN);
-  }
+  for (uint16_t i = 0; i < AF_CELLS; ++i)
+    lv_obj_clear_flag(sCellLabel[i], LV_OBJ_FLAG_HIDDEN);
+  for (uint8_t r = 0; r < AF_ROWS; ++r)
+    lv_obj_clear_flag(sRowLabel[r], LV_OBJ_FLAG_HIDDEN);
 }
 
 // ============================== CONTROLS ==============================
@@ -394,14 +375,14 @@ inline void refreshControls() {
 
 // ============================== BUILD PIECES ==============================
 static void buildControls(lv_obj_t *p) {
-  sgThemeV3::rect(p, 0, 25, 320, 23, sgThemeV3::card(), LV_OPA_COVER, 0);
+  sgThemeV3::rect(p, 0, 4, 320, 23, sgThemeV3::card(), LV_OPA_COVER, 0);
 
-  sTabBtn[0] = makeButton(p, 4, 28, 54, 16, "AFR", sgThemeV3::cyan(), onTabEvent);
-  sTabBtn[1] = makeButton(p, 62, 28, 54, 16, "IGN", sgThemeV3::amber(), onTabEvent);
-  sTabBtn[2] = makeButton(p, 120, 28, 54, 16, "INJ", sgThemeV3::green(), onTabEvent);
-  sRecBtn = makeButton(p, 180, 28, 40, 16, "REC", sgThemeV3::red(), onRecEvent);
-  sFollowBtn = makeButton(p, 224, 28, 40, 16, "FOLLOW", sgThemeV3::green(), onFollowEvent);
-  sClearBtn = makeButton(p, 268, 28, 48, 16, "CLEAR", sgThemeV3::amber(), onClearEvent);
+  sTabBtn[0] = makeButton(p, 4, 7, 44, 16, "AFR", sgThemeV3::cyan(), onTabEvent);
+  sTabBtn[1] = makeButton(p, 52, 7, 44, 16, "IGN", sgThemeV3::amber(), onTabEvent);
+  sTabBtn[2] = makeButton(p, 100, 7, 44, 16, "INJ", sgThemeV3::green(), onTabEvent);
+  sRecBtn = makeButton(p, 150, 7, 46, 16, "REC", sgThemeV3::red(), onRecEvent);
+  sFollowBtn = makeButton(p, 200, 7, 58, 16, "FOLLOW", sgThemeV3::green(), onFollowEvent);
+  sClearBtn = makeButton(p, 262, 7, 54, 16, "CLEAR", sgThemeV3::amber(), onClearEvent);
 
   sTabLbl[0] = lv_obj_get_child(sTabBtn[0], 0);
   sTabLbl[1] = lv_obj_get_child(sTabBtn[1], 0);
@@ -416,31 +397,30 @@ static void buildControls(lv_obj_t *p) {
 }
 
 static void buildGrid(lv_obj_t *p) {
-  // Panel + TPS header + row/column guides. Rows: 8 visible, 19 px each.
-  sgThemeV3::rect(p, 0, 50, 320, 169, sgThemeV3::card(), LV_OPA_COVER, 0);
-  sgThemeV3::rect(p, 0, 50, 320, 12, sgThemeV3::cardSub(), LV_OPA_COVER, 0);
-  sgThemeV3::rect(p, 0, 61, 320, 1, sgThemeV3::border(), LV_OPA_60, 0);
-  sgThemeV3::rect(p, 0, 62, 44, 152, sgThemeV3::cardSub(), LV_OPA_COVER, 0);
-  sgThemeV3::rect(p, 44, 62, 1, 152, sgThemeV3::border(), LV_OPA_60, 0);
-  for (int i = 0; i <= 8; ++i)
-    sgThemeV3::rect(p, 0, 62 + i * 19, 320, 1, sgThemeV3::border(), LV_OPA_40, 0);
+  // Panel + TPS header + row/column guides. 12 rows x 15 px = 180 px,
+  // from y=40 to y=220; the footer starts at y=220.
+  sgThemeV3::rect(p, 0, 29, 320, 191, sgThemeV3::card(), LV_OPA_COVER, 0);
+  sgThemeV3::rect(p, 0, 29, 320, 11, sgThemeV3::cardSub(), LV_OPA_COVER, 0);
+  sgThemeV3::rect(p, 0, 40, 320, 1, sgThemeV3::border(), LV_OPA_60, 0);
+  sgThemeV3::rect(p, 0, 40, 44, 180, sgThemeV3::cardSub(), LV_OPA_COVER, 0);
+  sgThemeV3::rect(p, 44, 40, 1, 180, sgThemeV3::border(), LV_OPA_60, 0);
+  for (int i = 0; i <= 12; ++i)
+    sgThemeV3::rect(p, 0, 40 + i * 15, 320, 1, sgThemeV3::border(), LV_OPA_40, 0);
 
-  sgThemeV3::label(p, "RPM", 0, 51, 44, sgThemeV3::dim(), &lv_font_montserrat_10,
+  sgThemeV3::label(p, "RPM", 0, 30, 44, sgThemeV3::dim(), &lv_font_montserrat_10,
                    LV_TEXT_ALIGN_CENTER);
   static const char *tpsLabels[AF_COLS] = {"0", "5", "10", "20", "35", "50", "75", "100"};
   for (uint8_t c = 0; c < AF_COLS; ++c)
-    sgThemeV3::label(p, tpsLabels[c], 44 + c * 34, 51, 34, sgThemeV3::text(),
+    sgThemeV3::label(p, tpsLabels[c], 44 + c * 34, 30, 34, sgThemeV3::text(),
                      &lv_font_montserrat_10, LV_TEXT_ALIGN_CENTER);
 
-  // Row-start RPM labels for all 12 real-world buckets (only 8 on screen at once).
-  // w=43 with center alignment fits every entry at montserrat_10 (max width
-  // "1000"/"9000" = 4 chars, "10K+" = 4 chars), so no text is clipped/0px.
+  // Row-start RPM labels for all 12 exact 1000 RPM buckets; all rows stay visible.
   static const char *rpmLabels[AF_ROWS] = {
-    "1000", "1500", "2000", "2500", "3000", "4000", "5000", "6000",
-    "7000", "8000", "9000", "10K+"
+    "1000", "2000", "3000", "4000", "5000", "6000",
+    "7000", "8000", "9000", "10K", "11K", "12K"
   };
   for (uint8_t r = 0; r < AF_ROWS; ++r)
-    sRowLabel[r] = sgThemeV3::label(p, rpmLabels[r], 0, 62 + r * 19 + 4, 43,
+    sRowLabel[r] = sgThemeV3::label(p, rpmLabels[r], 0, 40 + r * 15 + 3, 43,
                                    sgThemeV3::dim(), &lv_font_montserrat_10,
                                    LV_TEXT_ALIGN_CENTER);
 
@@ -448,23 +428,23 @@ static void buildGrid(lv_obj_t *p) {
   for (uint8_t r = 0; r < AF_ROWS; ++r)
     for (uint8_t c = 0; c < AF_COLS; ++c) {
       const uint16_t idx = (uint16_t)r * AF_COLS + c;
-      sCellLabel[idx] = sgThemeV3::label(p, "", 44 + c * 34, 62 + r * 19 + 4, 34,
+      sCellLabel[idx] = sgThemeV3::label(p, "", 44 + c * 34, 40 + r * 15 + 3, 34,
                                         sgThemeV3::text(), &lv_font_montserrat_10,
                                         LV_TEXT_ALIGN_CENTER);
     }
 
   // Active-cell border: one overlay object moved/resize, not 96 border styles.
-  sHighlight = sgThemeV3::rect(p, 0, 62, 34, 19, lv_color_hex(0x000000), LV_OPA_20, 0);
+  sHighlight = sgThemeV3::rect(p, 0, 40, 34, 15, lv_color_hex(0x000000), LV_OPA_20, 0);
   lv_obj_set_style_border_width(sHighlight, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(sHighlight, sgThemeV3::cyan(), LV_PART_MAIN);
   lv_obj_add_flag(sHighlight, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void buildFooter(lv_obj_t *p) {
-  sgThemeV3::rect(p, 0, 220, 320, 19, sgThemeV3::card(), LV_OPA_COVER, 0);
+  sgThemeV3::rect(p, 0, 220, 320, 18, sgThemeV3::card(), LV_OPA_COVER, 0);
   sgThemeV3::rect(p, 0, 220, 320, 1, sgThemeV3::accent(), LV_OPA_40, 0);
 
-  sRecDot = sgThemeV3::rect(p, 4, 224, 6, 6, sgThemeV3::green(), LV_OPA_COVER, 10000);
+  sRecDot = sgThemeV3::rect(p, 4, 223, 6, 6, sgThemeV3::green(), LV_OPA_COVER, 10000);
   sRecTxt = sgThemeV3::label(p, "REC", 12, 223, 34, sgThemeV3::green(),
                             &lv_font_montserrat_10);
   sCellTxt = sgThemeV3::label(p, "--/96", 50, 223, 60, sgThemeV3::text(),
@@ -530,7 +510,8 @@ inline void updateFooter(bool live, uint16_t rpm) {
   sgThemeV3::setText(sCellTxt, buf);
 
   if (live && rpm >= 1000U)
-    snprintf(buf, sizeof(buf), "%u %.0f%%", (unsigned)rpm, sgGauge.tps);
+    snprintf(buf, sizeof(buf), "%u %.0f%%", (unsigned)rpm,
+             sgPage1V2::calibratedTpsPct());
   else
     snprintf(buf, sizeof(buf), "-- --");
   sgThemeV3::setText(sRpmTpsTxt, buf);
@@ -546,7 +527,7 @@ inline void syncLive() {
   const bool canShow = live && (rpm >= 1000U);
 
   const uint8_t r = canShow ? rpmRow(rpm) : 0xFF;
-  const uint8_t c = canShow ? tpsCol(sgGauge.tps) : 0xFF;
+  const uint8_t c = canShow ? tpsCol(sgPage1V2::calibratedTpsPct()) : 0xFF;
   const uint16_t idx = (r != 0xFF && c != 0xFF) ? (uint16_t)r * AF_COLS + c : 0xFFFF;
 
   if (idx != sActiveIdx) {
@@ -555,14 +536,11 @@ inline void syncLive() {
     sDirtyFooter = true;
   }
 
-  if (sFollow && r != 0xFF) {
-    uint8_t top = (r > 3U) ? (uint8_t)(r - 3U) : 0U;
-    if (top > 4U) top = 4U; // 12 rows - 8 visible
-    if (top != sViewTop) {
-      sViewTop = top;
-      sDirtyScroll = true;
-      sDirtyActive = true;
-    }
+  if (sFollow && r != 0xFF && sViewTop != 0U) {
+    // All 12 rows fit in the grid now, so FOLLOW simply pins the top to 0.
+    sViewTop = 0U;
+    sDirtyScroll = true;
+    sDirtyActive = true;
   }
 }
 
@@ -592,7 +570,6 @@ inline void build(lv_obj_t *root) {
   // Swipe ข้ามหน้า (เดียวกับหน้า 1-5) รวมถึง wrap ครบรอบ 6 หน้า
   lv_obj_add_event_cb(sPage, sgSwipeHandler, LV_EVENT_GESTURE, nullptr);
 
-  sgThemeV3::buildTopBar(sPage, "AF LOG", sTopBar);
   buildControls(sPage);
   buildGrid(sPage);
   buildFooter(sPage);
@@ -610,7 +587,7 @@ inline void build(lv_obj_t *root) {
     }
     sPrimed = true;
   }
-  if (sViewTop > 4U) sViewTop = 0;
+  sViewTop = 0;
   sActiveIdx = 0xFFFF; // re-acquire the live cell in syncLive() below
   sLastFooterMs = millis();
   sDirtyMode = true;
@@ -645,7 +622,7 @@ inline void backgroundTick() {
   if (rpm < 1000U) return;
 
   const uint8_t r = rpmRow(rpm);
-  const uint8_t c = tpsCol(sgGauge.tps);
+  const uint8_t c = tpsCol(sgPage1V2::calibratedTpsPct());
   const uint16_t idx = (uint16_t)r * AF_COLS + c;
 
   AfCell &ce = sCell[idx][sMode];
@@ -680,7 +657,7 @@ inline void update() {
     sDirtyActive = false;
   } else {
     if (sDirtyScroll) {
-      refreshVisible(); // 64 labels (scrolled window)
+      refreshVisible(); // 96 labels (all rows are visible)
       sDirtyScroll = false;
     }
     if (sDirtyActive) {
@@ -695,8 +672,6 @@ inline void update() {
     sLastFooterMs = now;
     sDirtyFooter = false;
   }
-
-  sgThemeV3::updateTopBar(sTopBar);
 }
 
 // Remove widgets; the AF LOG matrix (sCell/sActiveCount/ptsCount), isRecording,
@@ -709,7 +684,6 @@ inline void teardown() {
   }
   sBuilt = false;
   sDirtyMode = sDirtyScroll = sDirtyActive = sDirtyFooter = false;
-  memset(&sTopBar, 0, sizeof(sTopBar));
 }
 
 // Short tap: same action as the REC/STOP button (toggles capture, not mode).
