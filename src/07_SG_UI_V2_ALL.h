@@ -2186,6 +2186,12 @@ static void p4ApplyTheme() {
 }
 
 static void p4Action(int idx) {
+  // TUNE shortcut: always go to Page 6 AF LOG, even before unlock.
+  if (idx == P4_ROWS + 3) {
+    sgRequestPage(SG_PAGE_AFLOG);
+    sgUiInvalidate();
+    return;
+  }
   if (!sUnlocked && idx >= 0 && idx < P4_ROWS + 4) {
     p4ShowLockHint();
     return;
@@ -2234,8 +2240,7 @@ static void p4Action(int idx) {
     sgRequestPage(SG_PAGE_GAUGE);
     sgUiInvalidate();
   } else if (idx == P4_ROWS + 3) {
-    // Slot 4 is the TUNE placeholder. Wi-Fi OTA is disabled (SG_ENABLE_OTA_PARTITION 0),
-    // so the AFR Fuel Tuning hook will be wired here later.
+    // Slot 4: TUNE shortcut to AF LOG (see p4Action above).
     return;
   }
 }
@@ -2366,8 +2371,7 @@ inline void build(lv_obj_t *root) {
     lv_obj_center(al);
 
     sActionBtn[i] = a;
-    // Only slot 4 (TUNE placeholder) is disabled; the other actions remain clickable.
-    if (i == 3) lv_obj_add_state(a, LV_STATE_DISABLED);
+    // Slot 4 (TUNE) is enabled and navigates to AF LOG.
     lv_obj_set_user_data(a, (void *)(intptr_t)(P4_ROWS + i));
     lv_obj_add_event_cb(a, sOnActionClick, LV_EVENT_CLICKED, nullptr);
   }

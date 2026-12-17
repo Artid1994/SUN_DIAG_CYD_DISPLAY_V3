@@ -12,6 +12,8 @@
  * DATA MODEL
  *   12 RPM rows x 8 TPS columns = 96 cells, stored in RAM for 3 modes:
  *     0 = AFR, 1 = IGN (ignition degrees), 2 = INJ (injector ms)
+ *   MODE_TUNE (3) is a view only: it computes +/-% from the AFR column and
+ *   never adds a fourth matrix slot.
  *   Each cell stores a running average (sum / count) and its sample count.
  *   No label zoom/scaling transform is used anywhere (known LVGL pitfall: 0px label text).
  *
@@ -70,7 +72,8 @@
  *
  * LAYOUT (320x240)
  *   frameless    y    0..239  (no top bar)
- *   control strip y   4.. 26  tabs [AFR][IGN][INJ] left, [REC/STOP][FOLLOW][CLEAR] right
+ *   control strip y   4.. 26  tabs [AFR][IGN][INJ][TUN] left,
+ *                           [REC/STOP][FOLLOW][CLEAR] right
  *   matrix grid  y  29..220 TPS header 29..40, 12 rows x 15 px 40..220,
  *                            left RPM column 0..43, 8 data columns x=44..316 (34 px)
  *   footer bar   y 220..238   REC indicator, CELL xx/96, live RPM/TPS, PTS count
@@ -85,7 +88,7 @@
  *                  are preserved so a rebuild shows the last log.
  *   backgroundTick() 10 Hz capture from loop(), runs with no page and no widgets.
  *   onTap()        toggle REC/STOP (same action as the REC/STOP button); mode unchanged
- *   onHold08s()    cycle mode AFR -> IGN -> INJ -> AFR (same action as the tabs)
+ *   onHold08s()    cycle mode AFR -> IGN -> INJ -> TUNE -> AFR (same as tabs)
  *
  * PERFORMANCE: only the active cell label is refreshed every frame (1 label).
  * 96 labels on scroll/mode change / rebuild / CLEAR. Dirty flags
@@ -105,6 +108,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 
 namespace sgPage6V2 {
 
@@ -118,7 +122,8 @@ enum Mode : uint8_t {
   MODE_AFR = 0,
   MODE_IGN = 1,
   MODE_INJ = 2,
-  MODE_COUNT = 3
+  MODE_TUNE = 3, // view-only: computes from AFR column, no matrix slot
+  MODE_COUNT = 4
 };
 
 // ============================== DATA ==============================
@@ -128,7 +133,9 @@ struct AfCell {
   inline float average() const { return (count > 0U) ? (sum / (float)count) : 0.0f; }
 };
 
-static AfCell sCell[AF_CELLS][MODE_COUNT];
+// The matrix keeps exactly 3 storage slots: AFR/IGN/INJ. MODE_TUNE is a
+// view over slot 0 and adds no RAM.
+static AfCell sCell[AF_CELLS][3];
 static uint16_t sActiveCount[MODE_COUNT]; // cells with count > 0, per mode
 static uint32_t sPtsCount;                // total recorded samples, all modes
 
@@ -138,8 +145,8 @@ static lv_obj_t *sCellLabel[AF_CELLS];
 static lv_obj_t *sRowLabel[AF_ROWS];
 static lv_obj_t *sHighlight = nullptr; // single border overlay for active cell
 
-static lv_obj_t *sTabBtn[3];
-static lv_obj_t *sTabLbl[3];
+static lv_obj_t *sTabBtn[4];
+static lv_obj_t *sTabLbl[4];
 static lv_obj_t *sRecBtn = nullptr;
 static lv_obj_t *sRecLbl = nullptr;
 static lv_obj_t *sFollowBtn = nullptr;
@@ -173,6 +180,7 @@ inline lv_color_t modeColor(uint8_t m) {
   switch (m) {
     case MODE_IGN: return sgThemeV3::amber();
     case MODE_INJ: return sgThemeV3::green();
+    case MODE_TUNE: return sgThemeV3::cyan();
     default:       return sgThemeV3::cyan();
   }
 }
@@ -180,6 +188,10 @@ inline lv_color_t modeColor(uint8_t m) {
 // Real-world RPM row starts (12 rows). Both logging and FOLLOW/highlighting
 // use this same mapping so the active cell always matches the logged cell.
 static const uint16_t kRpmBins[12] = { 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000 };
+
+// Target AFR per TPS column for the MODE_TUNE view.
+// Columns: 0, 5, 10, 20, 35, 50, 75, 100 %.
+static const float kTargetAfr[AF_COLS] = { 14.0f, 14.0f, 14.0f, 13.5f, 13.5f, 13.5f, 12.8f, 12.8f };
 
 inline uint8_t rpmRow(uint16_t rpm) {
   if (rpm <= kRpmBins[0]) return 0U; // 1000 and below (callers gate >= 1000)
@@ -218,11 +230,46 @@ inline void formatValue(uint8_t m, float v, char *out, size_t n) {
 
 inline void setCellText(uint16_t idx) {
   if (idx >= AF_CELLS) return;
-  const AfCell &ce = sCell[idx][sMode];
-  char buf[12];
-  if (ce.count == 0U) snprintf(buf, sizeof(buf), "--");
-  else formatValue(sMode, ce.average(), buf, sizeof(buf));
+  char buf[16];
+  lv_color_t col = sgThemeV3::dim();
+
+  if (sMode == MODE_TUNE) {
+    // View-only mode: read the AFR matrix column, never MODE_TUNE data.
+    const uint8_t colIdx = (uint8_t)(idx % AF_COLS);
+    const AfCell &a = sCell[idx][MODE_AFR];
+    if (a.count == 0U) {
+      snprintf(buf, sizeof(buf), "--");
+    } else {
+      const float avgAfr = a.average();
+      if (avgAfr <= 5.0f) {
+        snprintf(buf, sizeof(buf), "--");
+      } else {
+        float pct = ((avgAfr / kTargetAfr[colIdx]) - 1.0f) * 100.0f;
+        if (fabsf(pct) < 2.0f) {
+          snprintf(buf, sizeof(buf), "OK");
+          col = sgThemeV3::green();
+        } else if (pct > 0.0f) {
+          if (pct > 99.0f) pct = 99.0f;
+          snprintf(buf, sizeof(buf), "+%.0f%%", pct);
+          col = (pct > 5.0f) ? sgThemeV3::red() : sgThemeV3::amber();
+        } else {
+          if (pct < -99.0f) pct = -99.0f;
+          snprintf(buf, sizeof(buf), "%.0f%%", pct);
+          col = sgThemeV3::cyan();
+        }
+      }
+    }
+  } else {
+    const AfCell &ce = sCell[idx][sMode];
+    if (ce.count == 0U) snprintf(buf, sizeof(buf), "--");
+    else {
+      formatValue(sMode, ce.average(), buf, sizeof(buf));
+      col = sgThemeV3::text();
+    }
+  }
+
   sgThemeV3::setText(sCellLabel[idx], buf);
+  sgThemeV3::setTextColor(sCellLabel[idx], col);
 }
 
 inline void clearMatrix() {
@@ -346,7 +393,7 @@ inline void styleAction(lv_obj_t *btn, lv_obj_t *lbl, bool on, lv_color_t onColo
 }
 
 inline void refreshControls() {
-  for (uint8_t i = 0; i < 3U; ++i) styleTab(sTabBtn[i], sTabLbl[i], i == sMode, modeColor(i));
+  for (uint8_t i = 0; i < MODE_COUNT; ++i) styleTab(sTabBtn[i], sTabLbl[i], i == sMode, modeColor(i));
 
   // REC / STOP: red when recording, dim when stopped
   if (sRecording) {
@@ -377,9 +424,10 @@ inline void refreshControls() {
 static void buildControls(lv_obj_t *p) {
   sgThemeV3::rect(p, 0, 4, 320, 23, sgThemeV3::card(), LV_OPA_COVER, 0);
 
-  sTabBtn[0] = makeButton(p, 4, 7, 44, 16, "AFR", sgThemeV3::cyan(), onTabEvent);
-  sTabBtn[1] = makeButton(p, 52, 7, 44, 16, "IGN", sgThemeV3::amber(), onTabEvent);
-  sTabBtn[2] = makeButton(p, 100, 7, 44, 16, "INJ", sgThemeV3::green(), onTabEvent);
+  sTabBtn[0] = makeButton(p, 4, 7, 34, 16, "AFR", sgThemeV3::cyan(), onTabEvent);
+  sTabBtn[1] = makeButton(p, 40, 7, 34, 16, "IGN", sgThemeV3::amber(), onTabEvent);
+  sTabBtn[2] = makeButton(p, 76, 7, 34, 16, "INJ", sgThemeV3::green(), onTabEvent);
+  sTabBtn[3] = makeButton(p, 112, 7, 34, 16, "TUN", sgThemeV3::cyan(), onTabEvent);
   sRecBtn = makeButton(p, 150, 7, 46, 16, "REC", sgThemeV3::red(), onRecEvent);
   sFollowBtn = makeButton(p, 200, 7, 58, 16, "FOLLOW", sgThemeV3::green(), onFollowEvent);
   sClearBtn = makeButton(p, 262, 7, 54, 16, "CLEAR", sgThemeV3::amber(), onClearEvent);
@@ -387,6 +435,7 @@ static void buildControls(lv_obj_t *p) {
   sTabLbl[0] = lv_obj_get_child(sTabBtn[0], 0);
   sTabLbl[1] = lv_obj_get_child(sTabBtn[1], 0);
   sTabLbl[2] = lv_obj_get_child(sTabBtn[2], 0);
+  sTabLbl[3] = lv_obj_get_child(sTabBtn[3], 0);
   sRecLbl = lv_obj_get_child(sRecBtn, 0);
   sFollowLbl = lv_obj_get_child(sFollowBtn, 0);
   sClearLbl = lv_obj_get_child(sClearBtn, 0);
@@ -394,6 +443,7 @@ static void buildControls(lv_obj_t *p) {
   lv_obj_set_user_data(sTabBtn[0], (void *)(intptr_t)MODE_AFR);
   lv_obj_set_user_data(sTabBtn[1], (void *)(intptr_t)MODE_IGN);
   lv_obj_set_user_data(sTabBtn[2], (void *)(intptr_t)MODE_INJ);
+  lv_obj_set_user_data(sTabBtn[3], (void *)(intptr_t)MODE_TUNE);
 }
 
 static void buildGrid(lv_obj_t *p) {
@@ -509,7 +559,12 @@ inline void updateFooter(bool live, uint16_t rpm) {
   else snprintf(buf, sizeof(buf), "%02u/96", (unsigned)(sActiveIdx + 1U));
   sgThemeV3::setText(sCellTxt, buf);
 
-  if (live && rpm >= 1000U)
+  if (sMode == MODE_TUNE) {
+    // Show the target AFR for the live TPS column (or active cell column).
+    uint8_t col = tpsCol(sgPage1V2::calibratedTpsPct());
+    if (sActiveIdx != 0xFFFF) col = (uint8_t)(sActiveIdx % AF_COLS);
+    snprintf(buf, sizeof(buf), "TUNE TGT %.1f", kTargetAfr[col]);
+  } else if (live && rpm >= 1000U)
     snprintf(buf, sizeof(buf), "%u %.0f%%", (unsigned)rpm,
              sgPage1V2::calibratedTpsPct());
   else
@@ -624,10 +679,11 @@ inline void backgroundTick() {
   const uint8_t r = rpmRow(rpm);
   const uint8_t c = tpsCol(sgPage1V2::calibratedTpsPct());
   const uint16_t idx = (uint16_t)r * AF_COLS + c;
-
-  AfCell &ce = sCell[idx][sMode];
-  if (ce.count == 0U) sActiveCount[sMode]++;
-  ce.sum += modeValue(sMode);
+  // MODE_TUNE is view-only: accumulate into AFR so suggestions keep updating.
+  const uint8_t logMode = (sMode == MODE_TUNE) ? MODE_AFR : sMode;
+  AfCell &ce = sCell[idx][logMode];
+  if (ce.count == 0U) sActiveCount[logMode]++;
+  ce.sum += modeValue(logMode);
   if (ce.count < 0xFFFFU) ce.count++;
   sPtsCount++;
 
@@ -692,7 +748,7 @@ inline void onTap() {
   toggleRecording();
 }
 
-// 0.8 s hold: same action as the tabs (AFR -> IGN -> INJ -> AFR).
+// 0.8 s hold: same action as the tabs (AFR -> IGN -> INJ -> TUNE -> AFR).
 inline void onHold08s() {
   if (!sBuilt) return;
   selectMode((uint8_t)((sMode + 1U) % MODE_COUNT));
@@ -719,12 +775,13 @@ inline bool afCellValid(uint8_t row, uint8_t col) {
 }
 
 inline float afCellAverage(uint8_t row, uint8_t col, uint8_t mode) {
-  if (!afCellValid(row, col) || (mode >= MODE_COUNT)) return 0.0f;
+  // MODE_TUNE (3) is view-only; it is not a matrix storage slot.
+  if (!afCellValid(row, col) || (mode >= 3U)) return 0.0f;
   return sCell[row * AF_COLS + col][mode].average();
 }
 
 inline uint16_t afCellCount(uint8_t row, uint8_t col, uint8_t mode) {
-  if (!afCellValid(row, col) || (mode >= MODE_COUNT)) return 0U;
+  if (!afCellValid(row, col) || (mode >= 3U)) return 0U;
   return sCell[row * AF_COLS + col][mode].count;
 }
 
